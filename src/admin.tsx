@@ -102,8 +102,7 @@ function EmailCard() {
 	const { run, busy, banner } = useAction();
 
 	const show = (status: any) => {
-		// "site" means the site's own provider. Without one, start on a service that can be set up here.
-		setEmail(status.service === "site" && !status.siteProvider ? { ...status, service: "resend" } : status);
+		setEmail({ ...status, service: status.service ?? "resend", unset: !status.service });
 	};
 	React.useEffect(() => { run(async () => show((await plugin("email", {})).email)); }, []);
 
@@ -120,35 +119,28 @@ function EmailCard() {
 	return (
 		<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
 			<Text variant="heading3" as="h2">Email</Text>
-			{!email.siteProvider && (
+			{email.unset && (
 				<Text variant="secondary">Add an email service here, or sign-ups and newsletters will not work.</Text>
 			)}
 			<Radio.Group legend="Send with" value={email.service} onValueChange={(service: string) => { set({ service }); setApiKey(""); }}>
-				{email.siteProvider && <Radio.Item value="site" label="Cloudflare Email" />}
 				<Radio.Item value="resend" label="Resend" />
 				<Radio.Item value="cloudflare" label="Cloudflare" />
 			</Radio.Group>
-			{email.service === "site" ? (
-				<Text variant="secondary">The sender address is set in Cloudflare Email, not here.</Text>
-			) : (
-				<>
-					<Input label="From address" type="email" placeholder="no-reply@yourdomain.com" description="Its domain must be set up with the service." value={email.from} onChange={(e) => set({ from: e.target.value })} />
-					<Input label="From name" value={email.fromName} onChange={(e) => set({ fromName: e.target.value })} />
-					{email.service === "cloudflare" && (
-						<Input label="Cloudflare account ID" value={email.accountId} onChange={(e) => set({ accountId: e.target.value })} />
-					)}
-					<Input
-						label="API token"
-						type="password"
-						autoComplete="off"
-						description={email.keys[email.service] ? "A token is saved. Leave empty to keep it." : email.service === "cloudflare" ? "A Cloudflare token with the Email Sending permission." : "An API key from your Resend dashboard."}
-						placeholder={email.keys[email.service] ? "••••••••••••••••" : ""}
-						value={apiKey}
-						onChange={(e) => setApiKey(e.target.value)}
-					/>
-				</>
+			<Input label="From address" type="email" placeholder="no-reply@yourdomain.com" description="Its domain must be set up with the service." value={email.from} onChange={(e) => set({ from: e.target.value })} />
+			<Input label="From name" value={email.fromName} onChange={(e) => set({ fromName: e.target.value })} />
+			{email.service === "cloudflare" && (
+				<Input label="Cloudflare account ID" value={email.accountId} onChange={(e) => set({ accountId: e.target.value })} />
 			)}
-			{email.service !== "resend" && (
+			<Input
+				label="API token"
+				type="password"
+				autoComplete="off"
+				description={email.keys[email.service] ? "A token is saved. Leave empty to keep it." : email.service === "cloudflare" ? "A Cloudflare token with the Email Sending permission." : "An API key from your Resend dashboard."}
+				placeholder={email.keys[email.service] ? "••••••••••••••••" : ""}
+				value={apiKey}
+				onChange={(e) => setApiKey(e.target.value)}
+			/>
+			{email.service === "cloudflare" && (
 				<>
 					<Switch
 						label="My Cloudflare account has Workers Paid"

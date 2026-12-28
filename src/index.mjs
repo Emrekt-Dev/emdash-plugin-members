@@ -16,7 +16,7 @@ const ADMIN_ENTRY = "emdash-plugin-members/admin";
 const PAGES = [
 	{ path: "/members", label: "Members", icon: "users" },
 ];
-const CAPABILITIES = ["email:send", "content:read", "network:request"];
+const CAPABILITIES = ["content:read", "network:request"];
 
 /** @returns {import("emdash").PluginDescriptor} */
 export function membersPlugin() {

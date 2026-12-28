@@ -23,9 +23,9 @@ pnpm add github:Emrekt-Dev/emdash-plugin-members
 
 ## Email
 
-Everything is set under **Members → Settings**: the service, From address, From name and token. **Cloudflare Email** appears only when email is set up in EmDash, and is then the default. It sends through EmDash's selected email provider.
+Everything is set under **Members → Settings**: the service, From address, From name and token. No other email plugin is needed.
 
-Sign-ups stay off with Cloudflare or Cloudflare Email until you switch on that your Cloudflare account has Workers Paid and save. Existing members can still sign in.
+Sign-ups stay off with Cloudflare until you switch on that your Cloudflare account has Workers Paid and save. Existing members can still sign in.
 
 - **Resend**: an API key and a From address on a domain verified with Resend.
 - **Cloudflare Email Sending**: account ID, an API token with Email Sending Write, and a From address on an onboarded domain. Reaching anyone beyond your verified addresses needs Workers Paid, and Cloudflare describes the service as transactional: check its terms before sending newsletters.
@@ -34,6 +34,6 @@ No environment variables are needed. API keys are stored as plain text in the si
 
 Newsletters are sent 20 a minute by a scheduled job, so the site needs a cron trigger. If the service refuses the key or hits a limit, sending waits and retries; **Stop sending** cancels it. Text, headings, lists, links and images are included; other editor blocks are left out.
 
-Resend and Cloudflare sends carry a one-click `List-Unsubscribe` header. EmDash's own email cannot, so with the site's provider there is only the unsubscribe link in the footer.
+Resend and Cloudflare sends carry a one-click `List-Unsubscribe` header.
 
 Only pages that call `getGate` are protected. Images and files used in a members-only body are still reachable by their direct address.
