@@ -237,7 +237,7 @@ function SettingsTab() {
 				<Input label="Sign in link text" value={settings.ctaSignInText} onChange={(e) => set({ ctaSignInText: e.target.value })} />
 				<Input label="Sign-ups closed message" value={settings.ctaClosedText} onChange={(e) => set({ ctaClosedText: e.target.value })} />
 				<Text variant="secondary">
-					Turning off the Subscribe button under Links also removes the text and button here. Turning off the Sign in button removes the sign in line.
+					Turning off the Subscribe button under Links also removes the button here. Turning off the Sign in button removes the sign in line.
 				</Text>
 			</Surface>
 			{banner}
@@ -248,9 +248,10 @@ function SettingsTab() {
 	);
 }
 
-function ButtonCard({ title, showLabel, textLabel, keys, settings, set }: {
+function ButtonCard({ title, showLabel, offNote, textLabel, keys, settings, set }: {
 	title: string;
 	showLabel: string;
+	offNote: string;
 	textLabel: string;
 	keys: { show: string; text: string; style: string; icon: string };
 	settings: any;
@@ -260,6 +261,7 @@ function ButtonCard({ title, showLabel, textLabel, keys, settings, set }: {
 		<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
 			<Text variant="heading3" as="h2">{title}</Text>
 			<Switch label={showLabel} checked={settings[keys.show]} onCheckedChange={(show: boolean) => set({ [keys.show]: show })} />
+			{!settings[keys.show] && <Text variant="secondary">{offNote}</Text>}
 			<Input label={textLabel} value={settings[keys.text]} onChange={(e) => set({ [keys.text]: e.target.value })} />
 			<Radio.Group legend="Button style" value={settings[keys.style]} onValueChange={(style: string) => set({ [keys.style]: style })}>
 				<Radio.Item value="text" label="Text only" />
@@ -316,12 +318,12 @@ function LinksTab() {
 				<Input label="Sign up" description={full(settings.subscribeUrl)} value={settings.subscribeUrl} onChange={(e) => set({ subscribeUrl: e.target.value })} />
 			</Surface>
 			<ButtonCard
-				title="Sign in button" showLabel="Show the Sign in button" textLabel="Sign in button text"
+				title="Sign in button" showLabel="Show the Sign in button" offNote="The sign in page is closed, so members cannot sign back in." textLabel="Sign in button text"
 				keys={{ show: "showSignIn", text: "signInText", style: "signInStyle", icon: "signInIcon" }}
 				settings={settings} set={set}
 			/>
 			<ButtonCard
-				title="Subscribe button" showLabel="Show the Subscribe button" textLabel="Signup button text"
+				title="Subscribe button" showLabel="Show the Subscribe button" offNote="The subscribe page is closed and no new members can join." textLabel="Signup button text"
 				keys={{ show: "showSubscribe", text: "buttonText", style: "buttonStyle", icon: "buttonIcon" }}
 				settings={settings} set={set}
 			/>

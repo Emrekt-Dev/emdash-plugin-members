@@ -113,7 +113,8 @@ const publicRoutes = {
 		await sweep(ctx);
 		const isNew = !(await ctx.storage.members.exists(await sha256(email)));
 		// Same answer as a send, so it does not reveal who is a member.
-		if (isNew && !signupsOpen(await emailSettings(ctx))) return { ok: true };
+		const closed = (await ctx.kv.get("settings:showSubscribe")) === false || !signupsOpen(await emailSettings(ctx));
+		if (isNew && closed) return { ok: true };
 
 		const token = randomToken();
 		await ctx.storage.tokens.put(await sha256(token), {
