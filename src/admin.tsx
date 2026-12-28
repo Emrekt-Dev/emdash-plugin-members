@@ -254,6 +254,49 @@ function SettingsTab() {
 	);
 }
 
+function ButtonCard({ title, showLabel, textLabel, keys, settings, set }: {
+	title: string;
+	showLabel: string;
+	textLabel: string;
+	keys: { show: string; text: string; style: string; icon: string };
+	settings: any;
+	set: (patch: any) => void;
+}) {
+	return (
+		<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
+			<Text variant="heading3" as="h2">{title}</Text>
+			<Switch label={showLabel} checked={settings[keys.show]} onCheckedChange={(show: boolean) => set({ [keys.show]: show })} />
+			<Input label={textLabel} value={settings[keys.text]} onChange={(e) => set({ [keys.text]: e.target.value })} />
+			<Radio.Group legend="Button style" value={settings[keys.style]} onValueChange={(style: string) => set({ [keys.style]: style })}>
+				<Radio.Item value="text" label="Text only" />
+				<Radio.Item value="icon-text" label="Icon and text" />
+				<Radio.Item value="icon" label="Icon only" />
+			</Radio.Group>
+			{settings[keys.style] !== "text" && (
+				<div style={{ display: "grid", gap: 8 }}>
+					<Text as="span">Icon</Text>
+					<div style={row}>
+						{Object.entries(ICONS).map(([name, path]) => (
+							<Button
+								key={name}
+								type="button"
+								variant={settings[keys.icon] === name ? "primary" : "secondary"}
+								aria-label={`${name} icon`}
+								aria-pressed={settings[keys.icon] === name}
+								onClick={() => set({ [keys.icon]: name })}
+							>
+								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+									<path d={path} />
+								</svg>
+							</Button>
+						))}
+					</div>
+				</div>
+			)}
+		</Surface>
+	);
+}
+
 function LinksTab() {
 	const [settings, setSettings] = React.useState<any>(null);
 	const { run, busy, banner } = useAction();
@@ -278,37 +321,16 @@ function LinksTab() {
 				<Input label="Sign in" description={full(settings.signInUrl)} value={settings.signInUrl} onChange={(e) => set({ signInUrl: e.target.value })} />
 				<Input label="Sign up" description={full(settings.subscribeUrl)} value={settings.subscribeUrl} onChange={(e) => set({ subscribeUrl: e.target.value })} />
 			</Surface>
-			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
-				<Text variant="heading3" as="h2">Subscribe button</Text>
-				<Switch label="Show the Subscribe button" checked={settings.showSubscribe} onCheckedChange={(showSubscribe: boolean) => set({ showSubscribe })} />
-				<Input label="Signup button text" value={settings.buttonText} onChange={(e) => set({ buttonText: e.target.value })} />
-				<Radio.Group legend="Button style" value={settings.buttonStyle} onValueChange={(buttonStyle: string) => set({ buttonStyle })}>
-					<Radio.Item value="text" label="Text only" />
-					<Radio.Item value="icon-text" label="Icon and text" />
-					<Radio.Item value="icon" label="Icon only" />
-				</Radio.Group>
-				{settings.buttonStyle !== "text" && (
-					<div style={{ display: "grid", gap: 8 }}>
-						<Text as="span">Icon</Text>
-						<div style={row}>
-							{Object.entries(ICONS).map(([name, path]) => (
-								<Button
-									key={name}
-									type="button"
-									variant={settings.buttonIcon === name ? "primary" : "secondary"}
-									aria-label={`${name} icon`}
-									aria-pressed={settings.buttonIcon === name}
-									onClick={() => set({ buttonIcon: name })}
-								>
-									<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-										<path d={path} />
-									</svg>
-								</Button>
-							))}
-						</div>
-					</div>
-				)}
-			</Surface>
+			<ButtonCard
+				title="Sign in button" showLabel="Show the Sign in button" textLabel="Sign in button text"
+				keys={{ show: "showSignIn", text: "signInText", style: "signInStyle", icon: "signInIcon" }}
+				settings={settings} set={set}
+			/>
+			<ButtonCard
+				title="Subscribe button" showLabel="Show the Subscribe button" textLabel="Signup button text"
+				keys={{ show: "showSubscribe", text: "buttonText", style: "buttonStyle", icon: "buttonIcon" }}
+				settings={settings} set={set}
+			/>
 			{banner}
 			<div>
 				<Button type="button" variant="primary" loading={busy} disabled={busy} onClick={save}>Save links</Button>

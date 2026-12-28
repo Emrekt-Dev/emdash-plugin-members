@@ -3,7 +3,7 @@ export const FIELD = "members_only";
 export const NEWSLETTERS = "newsletters";
 export const COOKIE = "em_member";
 
-/** 24x24 stroke icons for the header Subscribe button. */
+/** 24x24 stroke icons for the header Sign in and Subscribe buttons. */
 export const ICONS = {
 	user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
 	plus: "M12 5v14M5 12h14",
@@ -25,6 +25,10 @@ export const DEFAULTS = {
 	ctaButton: "Subscribe",
 	signInUrl: "/signin",
 	subscribeUrl: "/subscribe",
+	showSignIn: true,
+	signInStyle: "text",
+	signInIcon: "user",
+	signInText: "Sign in",
 	showSubscribe: true,
 	buttonStyle: "text",
 	buttonIcon: "user",
@@ -47,6 +51,10 @@ export const withDefaults = (values) => ({
 	// Neither may point at the other's built-in page, which would redirect in a circle.
 	signInUrl: values.signInUrl === DEFAULTS.subscribeUrl ? DEFAULTS.signInUrl : link(values.signInUrl, DEFAULTS.signInUrl),
 	subscribeUrl: values.subscribeUrl === DEFAULTS.signInUrl ? DEFAULTS.subscribeUrl : link(values.subscribeUrl, DEFAULTS.subscribeUrl),
+	showSignIn: values.showSignIn !== false,
+	signInStyle: BUTTON_STYLES.includes(values.signInStyle) ? values.signInStyle : DEFAULTS.signInStyle,
+	signInIcon: Object.hasOwn(ICONS, values.signInIcon) ? values.signInIcon : DEFAULTS.signInIcon,
+	signInText: String(values.signInText ?? "").trim() || DEFAULTS.signInText,
 	showSubscribe: values.showSubscribe !== false,
 	buttonStyle: BUTTON_STYLES.includes(values.buttonStyle) ? values.buttonStyle : DEFAULTS.buttonStyle,
 	buttonIcon: Object.hasOwn(ICONS, values.buttonIcon) ? values.buttonIcon : DEFAULTS.buttonIcon,

@@ -21,9 +21,9 @@ pnpm add github:Emrekt-Dev/emdash-plugin-members
 - **Members**: add, delete and export members.
 - **Members → Send newsletter**: creates a Newsletters content type on first use. Write one in the editor, send a test, then send it.
 
-## Links and the Subscribe button
+## Links and header buttons
 
-**Members → Links** sets where Sign in and Subscribe point, and whether the header Subscribe button shows, with its text, style and icon. Read them in your layout with `getLinks()` from `emdash-plugin-members/site`, and add `memberLinks()` from `emdash-plugin-members/middleware` so a new path such as `/join` serves your `/subscribe` page.
+**Members → Links** sets where Sign in and Subscribe point, and, separately for the header Sign in and Subscribe buttons, whether each shows, with its text, style and icon. Read them in your layout with `getLinks()` from `emdash-plugin-members/site`, and add `memberLinks()` from `emdash-plugin-members/middleware` so a new path such as `/join` serves your `/subscribe` page.
 
 ## Email
 

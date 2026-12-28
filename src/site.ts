@@ -50,21 +50,34 @@ export async function getMember(astro: AstroGlobal): Promise<Member | null> {
 	return result?.member ?? null;
 }
 
+export interface HeaderButton {
+	show: boolean;
+	style: "text" | "icon-text" | "icon";
+	text: string;
+	/** The `d` of a 24x24 stroke icon. */
+	iconPath: string;
+}
+
 export interface Links {
 	/** Where "Sign in" and "Subscribe" point, as set under Members → Links. */
 	signInUrl: string;
 	subscribeUrl: string;
-	/** The header Subscribe button. `iconPath` is the `d` of a 24x24 stroke icon. */
-	button: { show: boolean; style: "text" | "icon-text" | "icon"; text: string; iconPath: string };
+	/** The header Sign in button. */
+	signInButton: HeaderButton;
+	/** The header Subscribe button. */
+	button: HeaderButton;
 }
 
 export async function getLinks(): Promise<Links> {
 	// Unreadable settings must not break every page's header.
 	const s = await loadSettings((key) => getPluginSetting(PLUGIN_ID, key)).catch(() => withDefaults({}));
+	const button = (show: boolean, style: string, text: string, icon: string): HeaderButton =>
+		({ show, style: style as HeaderButton["style"], text, iconPath: ICONS[icon as keyof typeof ICONS] });
 	return {
 		signInUrl: s.signInUrl,
 		subscribeUrl: s.subscribeUrl,
-		button: { show: s.showSubscribe, style: s.buttonStyle as Links["button"]["style"], text: s.buttonText, iconPath: ICONS[s.buttonIcon as keyof typeof ICONS] },
+		signInButton: button(s.showSignIn, s.signInStyle, s.signInText, s.signInIcon),
+		button: button(s.showSubscribe, s.buttonStyle, s.buttonText, s.buttonIcon),
 	};
 }
 
