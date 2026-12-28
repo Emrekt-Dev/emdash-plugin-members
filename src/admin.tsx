@@ -233,6 +233,12 @@ function SettingsTab() {
 				<Input label="Heading" value={settings.ctaTitle} onChange={(e) => set({ ctaTitle: e.target.value })} />
 				<Input label="Text" value={settings.ctaText} onChange={(e) => set({ ctaText: e.target.value })} />
 				<Input label="Button label" value={settings.ctaButton} onChange={(e) => set({ ctaButton: e.target.value })} />
+				<Input label="Text before the sign in link" value={settings.ctaMemberText} onChange={(e) => set({ ctaMemberText: e.target.value })} />
+				<Input label="Sign in link text" value={settings.ctaSignInText} onChange={(e) => set({ ctaSignInText: e.target.value })} />
+				<Input label="Sign-ups closed message" value={settings.ctaClosedText} onChange={(e) => set({ ctaClosedText: e.target.value })} />
+				<Text variant="secondary">
+					Turning off the Subscribe button under Links also removes the text and button here. Turning off the Sign in button removes the sign in line.
+				</Text>
 			</Surface>
 			{banner}
 			<div>

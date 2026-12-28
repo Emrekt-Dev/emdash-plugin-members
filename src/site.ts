@@ -89,7 +89,18 @@ export interface Gate {
 	locked: boolean;
 	/** The entry is members-only but shown because an admin user is signed in. */
 	staffPreview: boolean;
-	cta: { title: string; text: string; button: string; signupsOpen: boolean };
+	cta: {
+		title: string;
+		text: string;
+		button: string;
+		memberText: string;
+		signInText: string;
+		closedText: string;
+		/** Follow the header button switches under Members → Links. */
+		showSubscribe: boolean;
+		showSignIn: boolean;
+		signupsOpen: boolean;
+	};
 }
 
 /**
@@ -97,7 +108,8 @@ export interface Gate {
  * frontmatter, before rendering starts, so the cache header can still be set.
  */
 export async function getGate(astro: AstroGlobal, collection: string, entry: { data: unknown }): Promise<Gate> {
-	const open = { locked: false, staffPreview: false, cta: { title: "", text: "", button: "", signupsOpen: false } };
+	const none = { title: "", text: "", button: "", memberText: "", signInText: "", closedText: "", showSubscribe: false, showSignIn: false, signupsOpen: false };
+	const open = { locked: false, staffPreview: false, cta: none };
 
 	let settings;
 	try {
@@ -114,7 +126,17 @@ export async function getGate(astro: AstroGlobal, collection: string, entry: { d
 	const isPublic = await getPluginSetting(PLUGIN_ID, publicKey(collection, id)).catch(() => false);
 	if (isPublic === true) return open;
 
-	const cta = { title: settings.ctaTitle, text: settings.ctaText, button: settings.ctaButton, signupsOpen: await getSignupsOpen(astro) };
+	const cta = {
+		title: settings.ctaTitle,
+		text: settings.ctaText,
+		button: settings.ctaButton,
+		memberText: settings.ctaMemberText,
+		signInText: settings.ctaSignInText,
+		closedText: settings.ctaClosedText,
+		showSubscribe: settings.showSubscribe,
+		showSignIn: settings.showSignIn,
+		signupsOpen: await getSignupsOpen(astro),
+	};
 	const user = (astro.locals as any).user;
 	if (user && user.role >= 20) return { locked: false, staffPreview: true, cta };
 	return { locked: !(await getMember(astro)), staffPreview: false, cta };

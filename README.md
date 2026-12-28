@@ -14,7 +14,7 @@ pnpm add github:Emrekt-Dev/emdash-plugin-members
 2. `src/middleware.ts`: add `membersOnlySearch()` from `emdash-plugin-members/middleware`, so search does not quote members-only text.
 3. Header: add the Sign in and Subscribe buttons (see below). The plugin does not add them by itself.
 4. Pages: the site provides `/signin`, `/subscribe`, `/account`, `/account/verify`, `/account/delete` and `/unsubscribe` with the helpers in `emdash-plugin-members/site`. The emails link to the last three. `delete-account` only emails a link; the account is removed when `/account/delete` posts its token to `confirm-delete`.
-5. In each content page, call `getGate(Astro, collection, entry)` and render a subscribe prompt instead of the body when `gate.locked`.
+5. In each content page, call `getGate(Astro, collection, entry)` and render a subscribe prompt instead of the body when `gate.locked`. `gate.cta` carries its wording from **Members → Settings**. Show `text` and `button` only when `showSubscribe` is true, and the sign in line only when `showSignIn` is true.
 
 ## Use in the admin
 
