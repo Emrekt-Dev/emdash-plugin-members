@@ -1,0 +1,32 @@
+---
+// Header Sign in and Subscribe links, as set under Members → Links.
+import { getLinks, getSignupsOpen } from "./site";
+import { COOKIE } from "./shared.mjs";
+
+interface Props {
+	/** Class on each link, for your theme's styles. */
+	class?: string;
+}
+
+const { class: className = "member-link" } = Astro.props;
+const { signInUrl, subscribeUrl, signInButton, button } = await getLinks();
+const isMember = Astro.cookies.has(COOKIE);
+// Subscribe also needs email that reaches new addresses.
+const showSubscribe = !isMember && button.show && (await getSignupsOpen(Astro));
+const links = isMember
+	? []
+	: [
+			{ href: signInUrl, ...signInButton },
+			{ href: subscribeUrl, ...button, show: showSubscribe },
+		];
+---
+
+{isMember && <a class={className} href="/account">Account</a>}
+{links.map((link) => link.show && (
+	<a class={className} href={link.href} aria-label={link.style === "icon" ? link.text : undefined}>
+		{link.style !== "text" && (
+			<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={link.iconPath} /></svg>
+		)}
+		{link.style !== "icon" && link.text}
+	</a>
+))}

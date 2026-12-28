@@ -1,6 +1,6 @@
 {
 	"name": "emdash-plugin-members",
-	"version": "0.1.5",
+	"version": "0.1.6",
 	"license": "MIT",
 	"private": true,
 	"type": "module",
@@ -9,6 +9,7 @@
 	"exports": {
 		".": "./src/index.mjs",
 		"./site": "./src/site.ts",
+		"./MemberButtons.astro": "./src/MemberButtons.astro",
 		"./middleware": "./src/middleware.ts",
 		"./admin": "./src/admin.tsx"
 	},

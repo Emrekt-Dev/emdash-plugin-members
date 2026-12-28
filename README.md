@@ -12,8 +12,9 @@ pnpm add github:Emrekt-Dev/emdash-plugin-members
 
 1. `astro.config.mjs`: add `membersPlugin()` to `emdash({ plugins })`.
 2. `src/middleware.ts`: add `membersOnlySearch()` from `emdash-plugin-members/middleware`, so search does not quote members-only text.
-3. Pages: the site provides `/subscribe`, `/account`, `/account/verify`, `/account/delete` and `/unsubscribe` with the helpers in `emdash-plugin-members/site`. The emails link to the last three. `delete-account` only emails a link; the account is removed when `/account/delete` posts its token to `confirm-delete`.
-4. In each content page, call `getGate(Astro, collection, entry)` and render a subscribe prompt instead of the body when `gate.locked`.
+3. Header: add the Sign in and Subscribe buttons (see below). The plugin does not add them by itself.
+4. Pages: the site provides `/signin`, `/subscribe`, `/account`, `/account/verify`, `/account/delete` and `/unsubscribe` with the helpers in `emdash-plugin-members/site`. The emails link to the last three. `delete-account` only emails a link; the account is removed when `/account/delete` posts its token to `confirm-delete`.
+5. In each content page, call `getGate(Astro, collection, entry)` and render a subscribe prompt instead of the body when `gate.locked`.
 
 ## Use in the admin
 
@@ -23,7 +24,18 @@ pnpm add github:Emrekt-Dev/emdash-plugin-members
 
 ## Links and header buttons
 
-**Members → Links** sets where Sign in and Subscribe point, and, separately for the header Sign in and Subscribe buttons, whether each shows, with its text, style and icon. Read them in your layout with `getLinks()` from `emdash-plugin-members/site`, and add `memberLinks()` from `emdash-plugin-members/middleware` so a new path such as `/join` serves your `/subscribe` page.
+**Members → Links** sets where Sign in and Subscribe point, and, separately for the header Sign in and Subscribe buttons, whether each shows, with its text, style and icon. Add them to your header:
+
+```astro
+---
+import MemberButtons from "emdash-plugin-members/MemberButtons.astro";
+---
+<MemberButtons />
+```
+
+Members who are signed in get an Account link instead. Each link has the class `member-link`, or the one you pass as `class`. Style it from a global stylesheet, since a layout's scoped styles do not reach it. For your own markup, read the settings with `getLinks()` from `emdash-plugin-members/site`.
+
+Add `memberLinks()` from `emdash-plugin-members/middleware` so a new path such as `/join` serves your `/subscribe` page.
 
 ## Email
 
