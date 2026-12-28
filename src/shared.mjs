@@ -1,5 +1,6 @@
 export const PLUGIN_ID = "members";
-export const FIELD = "members_only";
+/** Setting that marks one item of a members-only type as open to everyone. */
+export const publicKey = (collection, id) => `public:${collection}:${id}`;
 export const NEWSLETTERS = "newsletters";
 export const COOKIE = "em_member";
 

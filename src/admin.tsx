@@ -2,7 +2,7 @@ import * as React from "react";
 import { Banner, Button, Checkbox, Input, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
 import { apiFetch } from "emdash/plugin-utils";
 import type { PluginAdminExports } from "emdash";
-import { FIELD, ICONS, NEWSLETTERS } from "./shared.mjs";
+import { ICONS, NEWSLETTERS } from "./shared.mjs";
 
 const PLUGIN_API = "/_emdash/api/plugins/members";
 
@@ -74,7 +74,6 @@ function Confirm({ ask, onClose }: { ask: { title: string; body: string; action:
 interface Collection {
 	slug: string;
 	label: string;
-	hasField: boolean;
 }
 
 // Only collections with a "content" editor have a body that can be replaced.
@@ -87,7 +86,7 @@ async function loadCollections(): Promise<Collection[]> {
 				const { item } = await api(`/_emdash/api/schema/collections/${c.slug}?includeFields=true`);
 				const fields: any[] = item.fields ?? [];
 				return fields.some((f) => f.slug === "content" && f.type === "portableText")
-					? { slug: c.slug, label: c.label, hasField: fields.some((f) => f.slug === FIELD) }
+					? { slug: c.slug, label: c.label }
 					: null;
 			}),
 	);
@@ -199,17 +198,6 @@ function SettingsTab() {
 	const set = (patch: any) => setSettings((s: any) => ({ ...s, ...patch }));
 	const save = () =>
 		run(async () => {
-			// Add the editor switch first, so a type is never enabled without one.
-			for (const c of collections) {
-				if (c.hasField || !settings.collections.includes(c.slug)) continue;
-				await api(`/_emdash/api/schema/collections/${c.slug}/fields`, {
-					slug: FIELD,
-					label: "Members only",
-					type: "boolean",
-					defaultValue: false,
-				});
-				setCollections((list) => list.map((x) => (x.slug === c.slug ? { ...x, hasField: true } : x)));
-			}
 			setSettings((await plugin("settings", settings)).settings);
 			return "Saved";
 		});
@@ -217,7 +205,7 @@ function SettingsTab() {
 	return (
 		<div style={{ display: "grid", gap: 20 }}>
 			<Text variant="secondary">
-				Choose which content types can be members-only, then turn on "Members only" on each item you want to protect.
+				Everything in a ticked type is members-only. To open one item to everyone, edit it and switch on "Show to everyone" under Visibility.
 			</Text>
 			<EmailCard />
 			<Surface className="rounded-lg" style={card}>
@@ -237,7 +225,7 @@ function SettingsTab() {
 					/>
 				))}
 				<Text variant="secondary">
-					Unticking a type makes all of its items public again. The switch stays in the editor, so ticking it again restores them.
+					Unticking a type makes all of its items public again. Anyone signed in to the admin as Contributor or above can always read members-only items.
 				</Text>
 			</Surface>
 			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
@@ -603,6 +591,44 @@ function NewsletterTab() {
 		</div>
 	);
 }
+
+const visibility = (collection: string, id: string, isPublic?: boolean) =>
+	plugin("visibility", { collection, id, isPublic });
+
+/** The "Visibility" panel beside the editor, for types ticked as members-only. */
+function VisibilityPanel({ collection, entry }: { collection: string; entry: { id: string } }) {
+	const [isPublic, setPublic] = React.useState<boolean | null>(null);
+	const { run, busy, banner } = useAction();
+	React.useEffect(() => { run(async () => setPublic((await visibility(collection, entry.id)).isPublic)); }, [collection, entry.id]);
+
+	if (isPublic === null) return banner || <Loader />;
+
+	return (
+		<div style={{ display: "grid", gap: 12 }}>
+			<Switch
+				label="Show to everyone"
+				checked={isPublic}
+				disabled={busy}
+				onCheckedChange={(on: boolean) => run(async () => setPublic((await visibility(collection, entry.id, on)).isPublic))}
+			/>
+			<Text variant="secondary">
+				{isPublic ? "Anyone can read this." : "Only members can read this."} Changes here save at once.
+			</Text>
+			{banner}
+		</div>
+	);
+}
+
+export const contentEditorPanels: PluginAdminExports["contentEditorPanels"] = [
+	{
+		id: "visibility",
+		title: "Visibility",
+		component: VisibilityPanel,
+		// Editors and above, matching the route.
+		minRole: 40,
+		isVisible: async ({ collection, entry }) => (await visibility(collection, entry.id)).limited,
+	},
+];
 
 export const pages: PluginAdminExports["pages"] = {
 	"/members": MembersPage,

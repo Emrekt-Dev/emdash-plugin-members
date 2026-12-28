@@ -1,7 +1,7 @@
 /** Server-side helpers for the site's Astro pages. */
 import { getPluginSetting } from "emdash";
 import type { AstroGlobal } from "astro";
-import { COOKIE, FIELD, ICONS, PLUGIN_ID, loadSettings, withDefaults } from "./shared.mjs";
+import { COOKIE, ICONS, PLUGIN_ID, loadSettings, publicKey, withDefaults } from "./shared.mjs";
 
 export interface Member {
 	email: string;
@@ -97,9 +97,7 @@ export interface Gate {
  * frontmatter, before rendering starts, so the cache header can still be set.
  */
 export async function getGate(astro: AstroGlobal, collection: string, entry: { data: unknown }): Promise<Gate> {
-	const flagged = Boolean((entry.data as Record<string, unknown>)?.[FIELD]);
 	const open = { locked: false, staffPreview: false, cta: { title: "", text: "", button: "", signupsOpen: false } };
-	if (!flagged) return open;
 
 	let settings;
 	try {
@@ -110,8 +108,12 @@ export async function getGate(astro: AstroGlobal, collection: string, entry: { d
 	}
 	if (!settings.collections.includes(collection)) return open;
 
-	// The response depends on who is asking, so no shared cache may keep it.
+	// Set for open items too, so no shared cache keeps a copy after one is closed again.
 	astro.response.headers.set("Cache-Control", "private, no-store");
+	const { id } = entry.data as { id: string };
+	const isPublic = await getPluginSetting(PLUGIN_ID, publicKey(collection, id)).catch(() => false);
+	if (isPublic === true) return open;
+
 	const cta = { title: settings.ctaTitle, text: settings.ctaText, button: settings.ctaButton, signupsOpen: await getSignupsOpen(astro) };
 	const user = (astro.locals as any).user;
 	if (user && user.role >= 20) return { locked: false, staffPreview: true, cta };

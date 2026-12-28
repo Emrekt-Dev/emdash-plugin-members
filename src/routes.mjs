@@ -5,7 +5,7 @@
  */
 import { layout, renderBlocks, signInEmail, deleteEmail, escapeHtml } from "./email.mjs";
 import { emailStatus, getMailer, saveEmailSettings, emailSettings, signupsOpen } from "./mail.mjs";
-import { FIELD, NEWSLETTERS, SETTING_KEYS, withDefaults } from "./shared.mjs";
+import { NEWSLETTERS, SETTING_KEYS, publicKey, withDefaults } from "./shared.mjs";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -294,7 +294,24 @@ export async function runSends(ctx) {
 
 const admin = (handler) => ({ permission: "plugins:manage", handler });
 
+/** State behind the editor's "Visibility" panel. It is saved at once, apart from the entry. */
+const visibility = {
+	permission: "content:publish_any",
+	handler: async (ctx) => {
+		const data = input(ctx);
+		const collection = String(data.collection ?? "");
+		const id = String(data.id ?? "");
+		const collections = (await ctx.kv.get("settings:collections")) ?? [];
+		if (!/^[A-Za-z0-9_-]+$/.test(id) || !collections.includes(collection)) return { limited: false, isPublic: true };
+		const key = `settings:${publicKey(collection, id)}`;
+		if (data.isPublic === true) await ctx.kv.set(key, true);
+		if (data.isPublic === false) await ctx.kv.delete(key);
+		return { limited: true, isPublic: (await ctx.kv.get(key)) === true };
+	},
+};
+
 const adminRoutes = {
+	visibility,
 	settings: admin(async (ctx) => {
 		if (ctx.request.method === "POST") {
 			const data = input(ctx);
@@ -315,10 +332,10 @@ const adminRoutes = {
 				buttonText: String(data.buttonText ?? "").slice(0, 60),
 			});
 			for (const key of SETTING_KEYS) await ctx.kv.set(`settings:${key}`, next[key]);
-			return { settings: next, field: FIELD };
+			return { settings: next };
 		}
 		const values = await Promise.all(SETTING_KEYS.map((k) => ctx.kv.get(`settings:${k}`)));
-		return { settings: withDefaults(Object.fromEntries(SETTING_KEYS.map((k, i) => [k, values[i]]))), field: FIELD };
+		return { settings: withDefaults(Object.fromEntries(SETTING_KEYS.map((k, i) => [k, values[i]]))), };
 	}),
 
 	email: admin(async (ctx) => {

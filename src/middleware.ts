@@ -1,7 +1,7 @@
 /** Middleware for custom member page addresses and members-only search results. */
 import type { MiddlewareHandler } from "astro";
-import { getEmDashEntry, getPluginSetting } from "emdash";
-import { FIELD, PLUGIN_ID, loadSettings } from "./shared.mjs";
+import { getPluginSetting } from "emdash";
+import { PLUGIN_ID, loadSettings, publicKey } from "./shared.mjs";
 
 /**
  * Serves the site's /signin and /subscribe pages at the addresses set under
@@ -40,8 +40,7 @@ export function membersOnlySearch(): MiddlewareHandler {
 		await Promise.all(
 			items.map(async (item) => {
 				if (!item.snippet || !collections.includes(item.collection)) return;
-				const { entry } = await getEmDashEntry(item.collection, item.slug ?? item.id, { locale: item.locale });
-				if (!entry || (entry.data as any)[FIELD]) delete item.snippet;
+				if ((await getPluginSetting(PLUGIN_ID, publicKey(item.collection, item.id))) !== true) delete item.snippet;
 			}),
 		);
 		const headers = new Headers(response.headers);
