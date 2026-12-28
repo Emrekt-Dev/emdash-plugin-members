@@ -282,6 +282,12 @@ const adminRoutes = {
 				ctaTitle: String(data.ctaTitle ?? "").slice(0, 200),
 				ctaText: String(data.ctaText ?? "").slice(0, 600),
 				ctaButton: String(data.ctaButton ?? "").slice(0, 60),
+				signInUrl: String(data.signInUrl ?? "").slice(0, 300),
+				subscribeUrl: String(data.subscribeUrl ?? "").slice(0, 300),
+				showSubscribe: data.showSubscribe,
+				buttonStyle: data.buttonStyle,
+				buttonIcon: data.buttonIcon,
+				buttonText: String(data.buttonText ?? "").slice(0, 60),
 			});
 			for (const key of SETTING_KEYS) await ctx.kv.set(`settings:${key}`, next[key]);
 			return { settings: next, field: FIELD };

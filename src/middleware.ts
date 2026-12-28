@@ -1,8 +1,31 @@
-/** Removes text excerpts of members-only entries from public search results. */
+/** Middleware for custom member page addresses and members-only search results. */
 import type { MiddlewareHandler } from "astro";
 import { getEmDashEntry, getPluginSetting } from "emdash";
 import { FIELD, PLUGIN_ID, loadSettings } from "./shared.mjs";
 
+/**
+ * Serves the site's /signin and /subscribe pages at the addresses set under
+ * Members → Links. Only an address that would otherwise be "not found" is
+ * taken over, so it never hides a real page.
+ */
+export function memberLinks(): MiddlewareHandler {
+	return async (context, next) => {
+		// Cloned first: a form post must still have its body after the 404.
+		const request = context.request.method === "POST" ? context.request.clone() : context.request;
+		const response = await next();
+		if (response.status !== 404) return response;
+		const { signInUrl, subscribeUrl } = await loadSettings((key) => getPluginSetting(PLUGIN_ID, key));
+		const path = context.url.pathname.replace(/(.)\/$/, "$1");
+		const target = [
+			[signInUrl, "/signin"],
+			[subscribeUrl, "/subscribe"],
+		].find(([custom, page]) => custom !== page && custom.replace(/(.)\/$/, "$1") === path)?.[1];
+		if (!target) return response;
+		return context.rewrite(new Request(new URL(target + context.url.search, context.url), request));
+	};
+}
+
+/** Removes text excerpts of members-only entries from public search results. */
 export function membersOnlySearch(): MiddlewareHandler {
 	return async (context, next) => {
 		const response = await next();

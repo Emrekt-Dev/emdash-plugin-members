@@ -2,7 +2,7 @@ import * as React from "react";
 import { Banner, Button, Checkbox, Input, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
 import { apiFetch } from "emdash/plugin-utils";
 import type { PluginAdminExports } from "emdash";
-import { FIELD, NEWSLETTERS } from "./shared.mjs";
+import { FIELD, ICONS, NEWSLETTERS } from "./shared.mjs";
 
 const PLUGIN_API = "/_emdash/api/plugins/members";
 
@@ -254,6 +254,69 @@ function SettingsTab() {
 	);
 }
 
+function LinksTab() {
+	const [settings, setSettings] = React.useState<any>(null);
+	const { run, busy, banner } = useAction();
+	React.useEffect(() => { run(async () => setSettings((await plugin("settings")).settings)); }, []);
+
+	if (!settings) return banner || <Loader />;
+
+	const set = (patch: any) => setSettings((s: any) => ({ ...s, ...patch }));
+	const save = () =>
+		run(async () => {
+			// The server returns what it kept, so a rejected address shows its default.
+			setSettings((await plugin("settings", settings)).settings);
+			return "Saved";
+		});
+	const full = (url: string) => (url.startsWith("/") ? window.location.origin + url : url);
+
+	return (
+		<div style={{ display: "grid", gap: 20 }}>
+			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
+				<Text variant="heading3" as="h2">Links</Text>
+				<Text variant="secondary">A path on this site, such as /join, or a full https address.</Text>
+				<Input label="Sign in" description={full(settings.signInUrl)} value={settings.signInUrl} onChange={(e) => set({ signInUrl: e.target.value })} />
+				<Input label="Sign up" description={full(settings.subscribeUrl)} value={settings.subscribeUrl} onChange={(e) => set({ subscribeUrl: e.target.value })} />
+			</Surface>
+			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
+				<Text variant="heading3" as="h2">Subscribe button</Text>
+				<Switch label="Show the Subscribe button" checked={settings.showSubscribe} onCheckedChange={(showSubscribe: boolean) => set({ showSubscribe })} />
+				<Input label="Signup button text" value={settings.buttonText} onChange={(e) => set({ buttonText: e.target.value })} />
+				<Radio.Group legend="Button style" value={settings.buttonStyle} onValueChange={(buttonStyle: string) => set({ buttonStyle })}>
+					<Radio.Item value="text" label="Text only" />
+					<Radio.Item value="icon-text" label="Icon and text" />
+					<Radio.Item value="icon" label="Icon only" />
+				</Radio.Group>
+				{settings.buttonStyle !== "text" && (
+					<div style={{ display: "grid", gap: 8 }}>
+						<Text as="span">Icon</Text>
+						<div style={row}>
+							{Object.entries(ICONS).map(([name, path]) => (
+								<Button
+									key={name}
+									type="button"
+									variant={settings.buttonIcon === name ? "primary" : "secondary"}
+									aria-label={`${name} icon`}
+									aria-pressed={settings.buttonIcon === name}
+									onClick={() => set({ buttonIcon: name })}
+								>
+									<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+										<path d={path} />
+									</svg>
+								</Button>
+							))}
+						</div>
+					</div>
+				)}
+			</Surface>
+			{banner}
+			<div>
+				<Button type="button" variant="primary" loading={busy} disabled={busy} onClick={save}>Save links</Button>
+			</div>
+		</div>
+	);
+}
+
 function MembersList() {
 	const [data, setData] = React.useState<any>(null);
 	const [email, setEmail] = React.useState("");
@@ -380,11 +443,12 @@ function MembersPage() {
 					tabs={[
 						{ value: "members", label: "Members" },
 						{ value: "newsletter", label: "Send newsletter" },
+						{ value: "links", label: "Links" },
 						{ value: "settings", label: "Settings" },
 					]}
 				/>
 			</div>
-			{tab === "settings" ? <SettingsTab /> : tab === "newsletter" ? <NewsletterTab /> : <MembersList />}
+			{tab === "links" ? <LinksTab /> : tab === "settings" ? <SettingsTab /> : tab === "newsletter" ? <NewsletterTab /> : <MembersList />}
 		</div>
 	);
 }

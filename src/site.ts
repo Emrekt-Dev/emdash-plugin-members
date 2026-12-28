@@ -1,7 +1,7 @@
 /** Server-side helpers for the site's Astro pages. */
 import { getPluginSetting } from "emdash";
 import type { AstroGlobal } from "astro";
-import { COOKIE, FIELD, PLUGIN_ID, loadSettings, withDefaults } from "./shared.mjs";
+import { COOKIE, FIELD, ICONS, PLUGIN_ID, loadSettings, withDefaults } from "./shared.mjs";
 
 export interface Member {
 	email: string;
@@ -49,6 +49,27 @@ export async function getMember(astro: AstroGlobal): Promise<Member | null> {
 	const result = await membersApi<{ member: Member | null }>(astro, "me", { session });
 	return result?.member ?? null;
 }
+
+export interface Links {
+	/** Where "Sign in" and "Subscribe" point, as set under Members → Links. */
+	signInUrl: string;
+	subscribeUrl: string;
+	/** The header Subscribe button. `iconPath` is the `d` of a 24x24 stroke icon. */
+	button: { show: boolean; style: "text" | "icon-text" | "icon"; text: string; iconPath: string };
+}
+
+export async function getLinks(): Promise<Links> {
+	// Unreadable settings must not break every page's header.
+	const s = await loadSettings((key) => getPluginSetting(PLUGIN_ID, key)).catch(() => withDefaults({}));
+	return {
+		signInUrl: s.signInUrl,
+		subscribeUrl: s.subscribeUrl,
+		button: { show: s.showSubscribe, style: s.buttonStyle as Links["button"]["style"], text: s.buttonText, iconPath: ICONS[s.buttonIcon as keyof typeof ICONS] },
+	};
+}
+
+/** Adds `?next=` to a sign-in or subscribe link. */
+export const withNext = (url: string, next: string) => `${url}${url.includes("?") ? "&" : "?"}next=${encodeURIComponent(next)}`;
 
 export interface Gate {
 	/** Replace the body with the subscribe prompt. */
