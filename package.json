@@ -1,0 +1,21 @@
+{
+	"name": "emdash-plugin-members",
+	"version": "0.1.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"description": "Email members: sign-up, members-only content and newsletters.",
+	"main": "./src/index.mjs",
+	"exports": {
+		".": "./src/index.mjs",
+		"./site": "./src/site.ts",
+		"./middleware": "./src/middleware.ts",
+		"./admin": "./src/admin.tsx"
+	},
+	"peerDependencies": {
+		"astro": ">=5",
+		"emdash": "^1.8.0",
+		"@cloudflare/kumo": "^2.19.0",
+		"react": "^18.0.0 || ^19.0.0"
+	}
+}

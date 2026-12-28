@@ -1,0 +1,37 @@
+# emdash-plugin-members
+
+Free email members for an EmDash site: sign-up with an emailed link, members-only content and newsletters.
+
+## Install
+
+```bash
+pnpm add github:Emrekt-Dev/emdash-plugin-members
+```
+
+## Set up in a site
+
+1. `astro.config.mjs`: add `membersPlugin()` to `emdash({ plugins })`.
+2. `src/middleware.ts`: add `membersOnlySearch()` from `emdash-plugin-members/middleware`, so search does not quote members-only text.
+3. Pages: the site provides `/subscribe`, `/account`, `/account/verify` and `/unsubscribe` with the helpers in `emdash-plugin-members/site`. The sign-in and newsletter emails link to the last two.
+4. In each content page, call `getGate(Astro, collection, entry)` and render a subscribe prompt instead of the body when `gate.locked`.
+
+## Use in the admin
+
+- **Members → Settings**: set up email, and tick the content types that can be members-only. Ticking a type adds a "Members only" switch to its editor.
+- **Members**: add, delete and export members.
+- **Members → Send newsletter**: creates a Newsletters content type on first use. Write one in the editor, send a test, then send it.
+
+## Email
+
+Everything is set under **Members → Settings**: the service, From address, From name and token. **This site's email** uses whatever provider EmDash is configured with, and is the default when there is one.
+
+- **Resend**: an API key and a From address on a domain verified with Resend.
+- **Cloudflare Email Sending**: account ID, an API token with Email Sending Write, and a From address on an onboarded domain. Reaching anyone beyond your verified addresses needs Workers Paid, and Cloudflare describes the service as transactional: check its terms before sending newsletters.
+
+No environment variables are needed. API keys are stored as plain text in the site's database, so treat database backups and exports as sensitive. A saved key is never shown again.
+
+Newsletters are sent 20 a minute by a scheduled job, so the site needs a cron trigger. If the service refuses the key or hits a limit, sending waits and retries; **Stop sending** cancels it. Text, headings, lists, links and images are included; other editor blocks are left out.
+
+Resend and Cloudflare sends carry a one-click `List-Unsubscribe` header. EmDash's own email cannot, so with the site's provider there is only the unsubscribe link in the footer.
+
+Only pages that call `getGate` are protected. Images and files used in a members-only body are still reachable by their direct address.

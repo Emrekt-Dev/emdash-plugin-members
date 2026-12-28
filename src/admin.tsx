@@ -1,0 +1,508 @@
+import * as React from "react";
+import { Banner, Button, Checkbox, Input, LayerDialog, Loader, Radio, Surface, Table, Tabs, Text } from "@cloudflare/kumo";
+import { apiFetch } from "emdash/plugin-utils";
+import type { PluginAdminExports } from "emdash";
+import { FIELD, NEWSLETTERS } from "./shared.mjs";
+
+const PLUGIN_API = "/_emdash/api/plugins/members";
+
+// Layout uses inline styles: the admin ships precompiled CSS, so new utility
+// classes written here would not exist in it.
+const page: React.CSSProperties = { maxWidth: 900, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 20 };
+const card: React.CSSProperties = { padding: 20, display: "grid", gap: 16, justifyItems: "start" };
+const row: React.CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" };
+
+async function api(url: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<any> {
+	const res = await apiFetch(url, body === undefined
+		? { method }
+		: { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+	const json: any = await res.json().catch(() => null);
+	if (!res.ok) throw new Error(json?.error?.message ?? `Request failed (${res.status})`);
+	return json?.data;
+}
+
+// Plugin routes report expected failures as { ok: false, error }.
+async function plugin(route: string, body?: unknown) {
+	const data = await api(`${PLUGIN_API}/${route}`, body);
+	if (data?.ok === false) throw new Error(data.error ?? "That did not work.");
+	return data;
+}
+
+type Note = { kind: "default" | "error"; text: string } | null;
+
+/** One status message and a busy flag shared by a page's actions. */
+function useAction() {
+	const [note, setNote] = React.useState<Note>(null);
+	const [busy, setBusy] = React.useState(false);
+	const run = async (task: () => Promise<string | void>) => {
+		setBusy(true);
+		setNote(null);
+		try {
+			const text = await task();
+			if (text) setNote({ kind: "default", text });
+		} catch (error: any) {
+			setNote({ kind: "error", text: error.message });
+		} finally {
+			setBusy(false);
+		}
+	};
+	const banner = note && <Banner role="alert" variant={note.kind} description={note.text} />;
+	return { run, busy, banner };
+}
+
+function Confirm({ ask, onClose }: { ask: { title: string; body: string; action: string; run: () => void } | null; onClose: () => void }) {
+	// Kept while closing so the dialog does not empty as it animates out.
+	const last = React.useRef(ask);
+	if (ask) last.current = ask;
+	return (
+		<LayerDialog.Alert open={Boolean(ask)} onOpenChange={(open: boolean) => !open && onClose()}>
+			<LayerDialog.Content size="sm">
+				<LayerDialog.Title>{last.current?.title}</LayerDialog.Title>
+				<LayerDialog.Body>
+					<Text>{last.current?.body}</Text>
+				</LayerDialog.Body>
+				<LayerDialog.Actions dismissLabel="Cancel">
+					<LayerDialog.Action variant="primary" onClick={() => { ask?.run(); onClose(); }}>
+						{last.current?.action}
+					</LayerDialog.Action>
+				</LayerDialog.Actions>
+			</LayerDialog.Content>
+		</LayerDialog.Alert>
+	);
+}
+
+interface Collection {
+	slug: string;
+	label: string;
+	hasField: boolean;
+}
+
+// Only collections with a "content" editor have a body that can be replaced.
+async function loadCollections(): Promise<Collection[]> {
+	const { items } = await api("/_emdash/api/schema/collections");
+	const all = await Promise.all(
+		items
+			.filter((c: any) => c.slug !== NEWSLETTERS)
+			.map(async (c: any) => {
+				const { item } = await api(`/_emdash/api/schema/collections/${c.slug}?includeFields=true`);
+				const fields: any[] = item.fields ?? [];
+				return fields.some((f) => f.slug === "content" && f.type === "portableText")
+					? { slug: c.slug, label: c.label, hasField: fields.some((f) => f.slug === FIELD) }
+					: null;
+			}),
+	);
+	return all.filter(Boolean) as Collection[];
+}
+
+// Saved apart from the other settings, so a key is only sent when this section is saved.
+function EmailCard() {
+	const [email, setEmail] = React.useState<any>(null);
+	const [apiKey, setApiKey] = React.useState("");
+	const [testTo, setTestTo] = React.useState("");
+	const { run, busy, banner } = useAction();
+
+	const show = (status: any) => {
+		// "site" means the site's own provider. Without one, start on a service that can be set up here.
+		setEmail(status.service === "site" && !status.siteProvider ? { ...status, service: "resend" } : status);
+	};
+	React.useEffect(() => { run(async () => show((await plugin("email", {})).email)); }, []);
+
+	if (!email) return banner || <Loader />;
+
+	const set = (patch: any) => setEmail((e: any) => ({ ...e, ...patch }));
+	const save = () =>
+		run(async () => {
+			show((await plugin("email", { action: "save", ...email, apiKey })).email);
+			setApiKey("");
+			return "Email settings saved.";
+		});
+
+	return (
+		<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
+			<Text variant="heading3" as="h2">Email</Text>
+			{!email.siteProvider && (
+				<Text variant="secondary">Add an email service here, or sign-ups and newsletters will not work.</Text>
+			)}
+			<Radio.Group legend="Send with" value={email.service} onValueChange={(service: string) => { set({ service }); setApiKey(""); }}>
+				{email.siteProvider && <Radio.Item value="site" label="This site's email" />}
+				<Radio.Item value="resend" label="Resend" />
+				<Radio.Item value="cloudflare" label="Cloudflare" />
+			</Radio.Group>
+			{email.service === "site" ? (
+				<Text variant="secondary">The sender address is set in that email provider, not here.</Text>
+			) : (
+				<>
+					<Input label="From address" type="email" placeholder="no-reply@yourdomain.com" description="Its domain must be set up with the service." value={email.from} onChange={(e) => set({ from: e.target.value })} />
+					<Input label="From name" value={email.fromName} onChange={(e) => set({ fromName: e.target.value })} />
+					{email.service === "cloudflare" && (
+						<Input label="Cloudflare account ID" value={email.accountId} onChange={(e) => set({ accountId: e.target.value })} />
+					)}
+					<Input
+						label="API token"
+						type="password"
+						autoComplete="off"
+						description={email.keys[email.service] ? "A token is saved. Leave empty to keep it." : email.service === "cloudflare" ? "A Cloudflare token with the Email Sending permission." : "An API key from your Resend dashboard."}
+						value={apiKey}
+						onChange={(e) => setApiKey(e.target.value)}
+					/>
+				</>
+			)}
+			<div>
+				<Button type="button" variant="primary" loading={busy} disabled={busy} onClick={save}>Save email settings</Button>
+			</div>
+			<div style={row}>
+				<Input label="Send a test to" type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
+				<Button
+					type="button"
+					disabled={busy || !testTo}
+					onClick={() => run(async () => { await plugin("email", { action: "test", to: testTo }); return `Test sent to ${testTo}.`; })}
+				>
+					Send test
+				</Button>
+			</div>
+			<Text variant="secondary">The test uses your saved settings.</Text>
+			{banner}
+		</Surface>
+	);
+}
+
+function SettingsTab() {
+	const [settings, setSettings] = React.useState<any>(null);
+	const [collections, setCollections] = React.useState<Collection[]>([]);
+	const { run, busy, banner } = useAction();
+
+	React.useEffect(() => {
+		run(async () => {
+			const [data, list] = await Promise.all([plugin("settings"), loadCollections()]);
+			setCollections(list);
+			setSettings(data.settings);
+		});
+	}, []);
+
+	if (!settings) return banner || <Loader />;
+
+	const set = (patch: any) => setSettings((s: any) => ({ ...s, ...patch }));
+	const save = () =>
+		run(async () => {
+			// Add the editor switch first, so a type is never enabled without one.
+			for (const c of collections) {
+				if (c.hasField || !settings.collections.includes(c.slug)) continue;
+				await api(`/_emdash/api/schema/collections/${c.slug}/fields`, {
+					slug: FIELD,
+					label: "Members only",
+					type: "boolean",
+					defaultValue: false,
+				});
+				setCollections((list) => list.map((x) => (x.slug === c.slug ? { ...x, hasField: true } : x)));
+			}
+			setSettings((await plugin("settings", settings)).settings);
+			return "Saved";
+		});
+
+	return (
+		<div style={{ display: "grid", gap: 20 }}>
+			<Text variant="secondary">
+				Choose which content types can be members-only, then turn on "Members only" on each item you want to protect.
+			</Text>
+			<EmailCard />
+			<Surface className="rounded-lg" style={card}>
+				<Text variant="heading3" as="h2">Content types</Text>
+				{collections.map((c) => (
+					<Checkbox
+						key={c.slug}
+						label={c.label}
+						checked={settings.collections.includes(c.slug)}
+						onCheckedChange={(on: boolean) =>
+							set({
+								collections: on
+									? [...settings.collections, c.slug]
+									: settings.collections.filter((s: string) => s !== c.slug),
+							})
+						}
+					/>
+				))}
+				<Text variant="secondary">
+					Unticking a type makes all of its items public again. The switch stays in the editor, so ticking it again restores them.
+				</Text>
+			</Surface>
+			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
+				<Text variant="heading3" as="h2">Subscribe prompt</Text>
+				<Input label="Heading" value={settings.ctaTitle} onChange={(e) => set({ ctaTitle: e.target.value })} />
+				<Input label="Text" value={settings.ctaText} onChange={(e) => set({ ctaText: e.target.value })} />
+				<Input label="Button label" value={settings.ctaButton} onChange={(e) => set({ ctaButton: e.target.value })} />
+			</Surface>
+			{banner}
+			<div>
+				<Button type="button" variant="primary" loading={busy} disabled={busy} onClick={save}>Save settings</Button>
+			</div>
+		</div>
+	);
+}
+
+function MembersList() {
+	const [data, setData] = React.useState<any>(null);
+	const [email, setEmail] = React.useState("");
+	const [name, setName] = React.useState("");
+	const [ask, setAsk] = React.useState<any>(null);
+	const { run, busy, banner } = useAction();
+
+	const load = async (cursor?: string) => {
+		const next = await plugin("members", { cursor });
+		setData((current: any) => (cursor ? { ...next, members: [...current.members, ...next.members] } : next));
+	};
+	React.useEffect(() => { run(() => load()); }, []);
+
+	const add = (event: React.FormEvent) => {
+		event.preventDefault();
+		run(async () => {
+			await plugin("members", { action: "add", email, name });
+			setEmail("");
+			setName("");
+			await load();
+			return "Member added.";
+		});
+	};
+
+	const exportCsv = () =>
+		run(async () => {
+			const all: any[] = [];
+			let cursor: string | undefined;
+			do {
+				const next = await plugin("members", { cursor });
+				all.push(...next.members);
+				cursor = next.cursor ?? undefined;
+			} while (cursor);
+			// A leading quote stops spreadsheets running a name as a formula.
+			const cell = (v: unknown) => `"${String(v ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+			const lines = [["email", "name", "newsletter", "source", "joined"], ...all.map((m) => [m.email, m.name, m.newsletter, m.source, m.createdAt])];
+			const link = document.createElement("a");
+			link.href = URL.createObjectURL(new Blob([lines.map((l) => l.map(cell).join(",")).join("\n")], { type: "text/csv" }));
+			link.download = "members.csv";
+			link.click();
+			URL.revokeObjectURL(link.href);
+		});
+
+	return (
+		<div style={{ display: "grid", gap: 20 }}>
+			<Text variant="secondary">
+				{data ? `${data.total} members, ${data.subscribed} subscribed to the newsletter.` : "Loading members."}
+			</Text>
+			<Surface className="rounded-lg" style={card}>
+				<form onSubmit={add} style={row}>
+					<Input label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+					<Input label="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
+					<Button type="submit" variant="primary" disabled={busy}>Add member</Button>
+				</form>
+				<Text variant="secondary">Only add people who have asked to receive your email.</Text>
+			</Surface>
+			{banner}
+			{!data ? (
+				<Loader />
+			) : (
+				<Surface className="rounded-lg" style={{ overflowX: "auto" }}>
+					<Table>
+						<Table.Header>
+							<Table.Row>
+								<Table.Head>Email</Table.Head>
+								<Table.Head>Name</Table.Head>
+								<Table.Head>Newsletter</Table.Head>
+								<Table.Head>Joined</Table.Head>
+								<Table.Head />
+							</Table.Row>
+						</Table.Header>
+						<Table.Body>
+							{data.members.map((m: any) => (
+								<Table.Row key={m.id}>
+									<Table.Cell>{m.email}</Table.Cell>
+									<Table.Cell>{m.name}</Table.Cell>
+									<Table.Cell>{m.newsletter ? "Yes" : "No"}</Table.Cell>
+									<Table.Cell>{new Date(m.createdAt).toLocaleDateString()}</Table.Cell>
+									<Table.Cell>
+										<Button
+											type="button"
+											variant="secondary-destructive"
+											size="sm"
+											onClick={() =>
+												setAsk({
+													title: "Delete member?",
+													body: `${m.email} will be removed and signed out. This cannot be undone.`,
+													action: "Delete",
+													run: () => run(async () => { await plugin("members", { action: "delete", id: m.id }); await load(); }),
+												})
+											}
+										>
+											Delete
+										</Button>
+									</Table.Cell>
+								</Table.Row>
+							))}
+						</Table.Body>
+					</Table>
+				</Surface>
+			)}
+			<div style={row}>
+				{data?.cursor && <Button type="button" onClick={() => run(() => load(data.cursor))}>Load more</Button>}
+				<Button type="button" disabled={busy || !data?.total} onClick={exportCsv}>Export CSV</Button>
+			</div>
+			<Confirm ask={ask} onClose={() => setAsk(null)} />
+		</div>
+	);
+}
+
+function MembersPage() {
+	const [tab, setTab] = React.useState(() => new URLSearchParams(window.location.search).get("tab") ?? "members");
+	const open = (next: string) => {
+		setTab(next);
+		window.history.replaceState(window.history.state, "", `?tab=${next}`);
+	};
+	return (
+		<div style={page}>
+			<Text variant="heading1" as="h1">Members</Text>
+			<div>
+				<Tabs
+					value={tab}
+					onValueChange={open}
+					tabs={[
+						{ value: "members", label: "Members" },
+						{ value: "newsletter", label: "Send newsletter" },
+						{ value: "settings", label: "Settings" },
+					]}
+				/>
+			</div>
+			{tab === "settings" ? <SettingsTab /> : tab === "newsletter" ? <NewsletterTab /> : <MembersList />}
+		</div>
+	);
+}
+
+// A newsletter is an ordinary content entry that is never published: no revisions,
+// so what is saved is what gets sent, and no public page.
+async function createNewsletterType() {
+	await api("/_emdash/api/schema/collections", {
+		slug: NEWSLETTERS,
+		label: "Newsletters",
+		labelSingular: "Newsletter",
+		supports: [],
+		routable: false,
+	});
+	const fields = `/_emdash/api/schema/collections/${NEWSLETTERS}/fields`;
+	await api(fields, { slug: "title", label: "Subject", type: "string", required: true });
+	await api(fields, { slug: "content", label: "Content", type: "portableText" });
+}
+
+function NewsletterTab() {
+	const [state, setState] = React.useState<any>(null);
+	const [testEmail, setTestEmail] = React.useState("");
+	const [ask, setAsk] = React.useState<any>(null);
+	const { run, busy, banner } = useAction();
+
+	const load = async () => {
+		const { items: types } = await api("/_emdash/api/schema/collections");
+		if (!types.some((c: any) => c.slug === NEWSLETTERS)) return setState({ missing: true });
+		const [content, sends] = await Promise.all([
+			api(`/_emdash/api/content/${NEWSLETTERS}?limit=50`),
+			plugin("newsletters", {}),
+		]);
+		setState({ items: content.items, sends: sends.sends, subscribed: sends.subscribed });
+	};
+	React.useEffect(() => { run(load); }, []);
+
+	// Refresh progress while a send is running.
+	const sending = state?.sends?.some((s: any) => s.status === "sending");
+	React.useEffect(() => {
+		if (!sending) return;
+		const timer = setInterval(() => load().catch(() => {}), 10_000);
+		return () => clearInterval(timer);
+	}, [sending]);
+
+	if (!state) return banner || <Loader />;
+
+	if (state.missing) {
+		return (
+			<div style={{ display: "grid", gap: 20 }}>
+				<Text variant="secondary">Newsletters are written in the normal editor. Create the content type to start.</Text>
+				{banner}
+				<div>
+					<Button
+						type="button"
+						variant="primary"
+						loading={busy}
+						onClick={() => run(async () => { await createNewsletterType(); window.location.reload(); })}
+					>
+						Create Newsletters
+					</Button>
+				</div>
+			</div>
+		);
+	}
+
+	const send = (item: any, previous: any) =>
+		setAsk({
+			title: previous ? "Send this newsletter again?" : "Send newsletter?",
+			body: `"${item.data.title}" will be emailed to ${state.subscribed} subscribers${previous ? ", including anyone who already received it" : ""}. Save any edits first.`,
+			action: "Send",
+			run: () => run(async () => { await plugin("newsletters", { action: "send", id: item.id }); await load(); return "Sending started."; }),
+		});
+
+	return (
+		<div style={{ display: "grid", gap: 20 }}>
+			<Text variant="secondary">
+				{state.subscribed} subscribers. Write and save a newsletter, send yourself a test, then send it.
+			</Text>
+			<div style={row}>
+				<Button type="button" variant="primary" onClick={() => window.location.assign(`/_emdash/admin/content/${NEWSLETTERS}/new`)}>
+					New newsletter
+				</Button>
+				<Input label="Test address" type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} />
+			</div>
+			{banner}
+			{state.items.length === 0 && <Text variant="secondary">No newsletters yet.</Text>}
+			{state.items.map((item: any) => {
+				const latest = state.sends.find((s: any) => s.newsletterId === item.id);
+				return (
+					<Surface key={item.id} className="rounded-lg" style={card}>
+						<Text variant="heading3" as="h2">{item.data.title || "Untitled"}</Text>
+						{latest && (
+							<Text variant="secondary">
+								{latest.status === "done" ? "Sent" : latest.status === "cancelled" ? "Cancelled" : latest.lastError ? "Waiting to retry" : "Sending"}: {latest.sent} of {latest.total}
+								{latest.failed ? `, ${latest.failed} failed` : ""}
+								{latest.lastError ? ` (${latest.lastError})` : ""}. Started {new Date(latest.createdAt).toLocaleString()}.
+							</Text>
+						)}
+						<div style={row}>
+							<Button type="button" onClick={() => window.location.assign(`/_emdash/admin/content/${NEWSLETTERS}/${item.id}`)}>Edit</Button>
+							<Button
+								type="button"
+								disabled={busy || !testEmail}
+								onClick={() => run(async () => { await plugin("newsletters", { action: "test", id: item.id, email: testEmail }); return `Test sent to ${testEmail}.`; })}
+							>
+								Send test
+							</Button>
+							<Button
+								type="button"
+								variant="primary"
+								disabled={busy || latest?.status === "sending" || !state.subscribed}
+								onClick={() => send(item, latest)}
+							>
+								Send to subscribers
+							</Button>
+							{latest?.status === "sending" && (
+								<Button
+									type="button"
+									variant="secondary-destructive"
+									onClick={() => run(async () => { await plugin("newsletters", { action: "cancel", id: latest.id }); await load(); })}
+								>
+									Stop sending
+								</Button>
+							)}
+						</div>
+					</Surface>
+				);
+			})}
+			<Confirm ask={ask} onClose={() => setAsk(null)} />
+		</div>
+	);
+}
+
+export const pages: PluginAdminExports["pages"] = {
+	"/members": MembersPage,
+};

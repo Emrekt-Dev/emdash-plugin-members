@@ -1,0 +1,95 @@
+/** Server-side helpers for the site's Astro pages. */
+import { getPluginSetting } from "emdash";
+import type { AstroGlobal } from "astro";
+import { COOKIE, FIELD, PLUGIN_ID, loadSettings, withDefaults } from "./shared.mjs";
+
+export interface Member {
+	email: string;
+	name: string;
+	newsletter: boolean;
+}
+
+const SESSION_SECONDS = 90 * 24 * 60 * 60;
+
+/** Call one of the plugin's public routes from a page. */
+export async function membersApi<T = any>(astro: AstroGlobal, route: string, body: Record<string, unknown>): Promise<T | null> {
+	const headers = new Headers(astro.request.headers);
+	for (const name of ["content-length", "content-type", "cookie"]) headers.delete(name);
+	headers.set("content-type", "application/json");
+	const request = new Request(new URL(`/_emdash/api/plugins/${PLUGIN_ID}/${route}`, astro.url), {
+		method: "POST",
+		headers,
+		body: JSON.stringify(body),
+		// EmDash only trusts the visitor's IP on a request that carries Cloudflare's `cf`
+		// object. Without it every visitor would share one sign-up rate limit.
+		cf: (astro.request as any).cf,
+	} as RequestInit);
+	const result: any = await (astro.locals as any).emdash?.handlePublicPluginApiRoute(PLUGIN_ID, "POST", `/${route}`, request);
+	if (!result?.success) return null;
+	return result.data as T;
+}
+
+export const sessionToken = (astro: AstroGlobal) => astro.cookies.get(COOKIE)?.value ?? "";
+
+export function setSession(astro: AstroGlobal, token: string) {
+	astro.cookies.set(COOKIE, token, {
+		path: "/",
+		httpOnly: true,
+		sameSite: "lax",
+		secure: astro.url.protocol === "https:",
+		maxAge: SESSION_SECONDS,
+	});
+}
+
+export const clearSession = (astro: AstroGlobal) => astro.cookies.delete(COOKIE, { path: "/" });
+
+export async function getMember(astro: AstroGlobal): Promise<Member | null> {
+	const session = sessionToken(astro);
+	if (!session) return null;
+	const result = await membersApi<{ member: Member | null }>(astro, "me", { session });
+	return result?.member ?? null;
+}
+
+export interface Gate {
+	/** Replace the body with the subscribe prompt. */
+	locked: boolean;
+	/** The entry is members-only but shown because an admin user is signed in. */
+	staffPreview: boolean;
+	cta: { title: string; text: string; button: string };
+}
+
+/**
+ * Whether this visitor may read an entry's body. Call it from the page's
+ * frontmatter, before rendering starts, so the cache header can still be set.
+ */
+export async function getGate(astro: AstroGlobal, collection: string, entry: { data: unknown }): Promise<Gate> {
+	const flagged = Boolean((entry.data as Record<string, unknown>)?.[FIELD]);
+	const open = { locked: false, staffPreview: false, cta: { title: "", text: "", button: "" } };
+	if (!flagged) return open;
+
+	let settings;
+	try {
+		settings = await loadSettings((key) => getPluginSetting(PLUGIN_ID, key));
+	} catch {
+		// Unreadable settings must not publish members-only text.
+		settings = { ...withDefaults({}), collections: [collection] };
+	}
+	if (!settings.collections.includes(collection)) return open;
+
+	// The response depends on who is asking, so no shared cache may keep it.
+	astro.response.headers.set("Cache-Control", "private, no-store");
+	const cta = { title: settings.ctaTitle, text: settings.ctaText, button: settings.ctaButton };
+	const user = (astro.locals as any).user;
+	if (user && user.role >= 20) return { locked: false, staffPreview: true, cta };
+	return { locked: !(await getMember(astro)), staffPreview: false, cta };
+}
+
+/**
+ * A form post from this site. EmDash turns off Astro's own origin check, so the
+ * member pages do it themselves before acting on a POST.
+ */
+export function isOwnPost(astro: AstroGlobal): boolean {
+	if (astro.request.method !== "POST") return false;
+	const origin = astro.request.headers.get("origin");
+	return !origin || origin === astro.url.origin;
+}
