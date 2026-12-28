@@ -18,7 +18,7 @@ pnpm add github:Emrekt-Dev/emdash-plugin-members
 
 ## Use in the admin
 
-- **Members → Settings**: set up email, and choose what is members-only. Each content type has two switches. **All members only** locks every item; **Pick items** locks none until you choose. Both add a **Members only** switch in the **Visibility** panel beside each item's editor, which saves at once. Anyone signed in to the admin as Contributor or above can still read locked items. A "Members only" field added by 0.1.6 or earlier no longer does anything and can be deleted from the content type.
+- **Members → Settings**: set up email, and switch on **Member content** for the types that can be members-only. That adds a **Members only** switch, off by default, in the **Visibility** panel beside each item's editor, which saves at once. Anyone signed in to the admin as Contributor or above can still read locked items. A "Members only" field added by 0.1.6 or earlier no longer does anything and can be deleted from the content type.
 - **Members**: add, delete and export members.
 - **Members → Send newsletter**: creates a Newsletters content type on first use. Write one in the editor, send a test, then send it.
 

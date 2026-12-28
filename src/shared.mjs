@@ -1,12 +1,6 @@
 export const PLUGIN_ID = "members";
-/** Setting for one item: true is open to everyone, false is members-only, unset follows its type. */
-export const publicKey = (collection, id) => `public:${collection}:${id}`;
-
-/** "all" locks every item unless opened, "pick" only the items switched on. */
-export const lockMode = (settings, collection) =>
-	settings.collections.includes(collection) ? "all" : settings.pickCollections.includes(collection) ? "pick" : null;
-
-export const isLocked = (mode, open) => mode !== null && (open === false || (mode === "all" && open !== true));
+/** Setting for one item of a member content type: false means members-only. */
+export const itemKey = (collection, id) => `public:${collection}:${id}`;
 export const NEWSLETTERS = "newsletters";
 export const COOKIE = "em_member";
 
@@ -27,7 +21,6 @@ const link = (value, fallback) => {
 
 export const DEFAULTS = {
 	collections: [],
-	pickCollections: [],
 	ctaTitle: "This content is for members",
 	ctaText: "Subscribe for free to keep reading. You will also get our newsletter.",
 	ctaButton: "Subscribe",
@@ -47,17 +40,17 @@ export const DEFAULTS = {
 };
 
 export const SETTING_KEYS = Object.keys(DEFAULTS);
+const STORED_KEYS = [...SETTING_KEYS, "pickCollections"];
 
 /** `get` reads one stored setting. */
 export async function loadSettings(get) {
-	const values = await Promise.all(SETTING_KEYS.map(get));
-	return withDefaults(Object.fromEntries(SETTING_KEYS.map((k, i) => [k, values[i]])));
+	const values = await Promise.all(STORED_KEYS.map(get));
+	return withDefaults(Object.fromEntries(STORED_KEYS.map((k, i) => [k, values[i]])));
 }
 
 export const withDefaults = (values) => ({
-	collections: Array.isArray(values.collections) ? values.collections : DEFAULTS.collections,
-	// A type has one mode; "all" wins.
-	pickCollections: Array.isArray(values.pickCollections) ? values.pickCollections.filter((c) => !values.collections?.includes(c)) : DEFAULTS.pickCollections,
+	// 0.1.10 kept some types in a second list.
+	collections: [...new Set([values.collections, values.pickCollections].flatMap((list) => (Array.isArray(list) ? list : [])))],
 	ctaTitle: values.ctaTitle || DEFAULTS.ctaTitle,
 	ctaText: values.ctaText || DEFAULTS.ctaText,
 	ctaButton: values.ctaButton || DEFAULTS.ctaButton,

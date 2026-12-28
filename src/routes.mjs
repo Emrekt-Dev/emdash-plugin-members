@@ -5,7 +5,7 @@
  */
 import { layout, renderBlocks, signInEmail, deleteEmail, escapeHtml } from "./email.mjs";
 import { emailStatus, getMailer, saveEmailSettings, emailSettings, signupsOpen } from "./mail.mjs";
-import { NEWSLETTERS, SETTING_KEYS, isLocked, lockMode, publicKey, withDefaults } from "./shared.mjs";
+import { NEWSLETTERS, SETTING_KEYS, itemKey, loadSettings, withDefaults } from "./shared.mjs";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -302,18 +302,12 @@ const visibility = {
 		const data = input(ctx);
 		const collection = String(data.collection ?? "");
 		const id = String(data.id ?? "");
-		const mode = lockMode(withDefaults({
-			collections: await ctx.kv.get("settings:collections"),
-			pickCollections: await ctx.kv.get("settings:pickCollections"),
-		}), collection);
-		if (!/^[A-Za-z0-9_-]+$/.test(id) || !mode) return { limited: false, membersOnly: false };
-		const key = `settings:${publicKey(collection, id)}`;
-		if (typeof data.membersOnly === "boolean") {
-			// Only a choice that differs from the type's default is kept.
-			if (data.membersOnly === (mode === "all")) await ctx.kv.delete(key);
-			else await ctx.kv.set(key, !data.membersOnly);
-		}
-		return { limited: true, membersOnly: isLocked(mode, await ctx.kv.get(key)) };
+		const { collections } = await loadSettings((k) => ctx.kv.get(`settings:${k}`));
+		if (!/^[A-Za-z0-9_-]+$/.test(id) || !collections.includes(collection)) return { limited: false, membersOnly: false };
+		const key = `settings:${itemKey(collection, id)}`;
+		if (data.membersOnly === true) await ctx.kv.set(key, false);
+		if (data.membersOnly === false) await ctx.kv.delete(key);
+		return { limited: true, membersOnly: (await ctx.kv.get(key)) === false };
 	},
 };
 
@@ -324,7 +318,6 @@ const adminRoutes = {
 			const data = input(ctx);
 			const next = withDefaults({
 				collections: (Array.isArray(data.collections) ? data.collections : []).filter((c) => /^[a-z][a-z0-9_]*$/.test(c)),
-				pickCollections: (Array.isArray(data.pickCollections) ? data.pickCollections : []).filter((c) => /^[a-z][a-z0-9_]*$/.test(c)),
 				ctaTitle: String(data.ctaTitle ?? "").slice(0, 200),
 				ctaText: String(data.ctaText ?? "").slice(0, 600),
 				ctaButton: String(data.ctaButton ?? "").slice(0, 60),
@@ -343,10 +336,11 @@ const adminRoutes = {
 				buttonText: String(data.buttonText ?? "").slice(0, 60),
 			});
 			for (const key of SETTING_KEYS) await ctx.kv.set(`settings:${key}`, next[key]);
+			// Its types are in `collections` now, so a type switched off stays off.
+			await ctx.kv.delete("settings:pickCollections");
 			return { settings: next };
 		}
-		const values = await Promise.all(SETTING_KEYS.map((k) => ctx.kv.get(`settings:${k}`)));
-		return { settings: withDefaults(Object.fromEntries(SETTING_KEYS.map((k, i) => [k, values[i]]))), };
+		return { settings: await loadSettings((k) => ctx.kv.get(`settings:${k}`)) };
 	}),
 
 	email: admin(async (ctx) => {
