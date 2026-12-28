@@ -1,9 +1,9 @@
 /**
  * Plugin routes. The `public` ones are reachable by anyone, so each acts only on
- * a secret the caller holds (sign-in token, session, unsubscribe token), and
+ * a secret the caller holds (sign-in token, session, delete or unsubscribe token), and
  * every one answers a sign-up the same way whether or not the address exists.
  */
-import { layout, renderBlocks, signInEmail, escapeHtml } from "./email.mjs";
+import { layout, renderBlocks, signInEmail, deleteEmail, escapeHtml } from "./email.mjs";
 import { emailStatus, getMailer, saveEmailSettings, emailSettings, signupsOpen } from "./mail.mjs";
 import { FIELD, NEWSLETTERS, SETTING_KEYS, withDefaults } from "./shared.mjs";
 
@@ -171,8 +171,29 @@ const publicRoutes = {
 
 	"delete-account": post(async (ctx) => {
 		const found = await sessionMember(ctx);
-		if (found) await removeMember(ctx, found.id);
-		return { ok: Boolean(found) };
+		if (!found) return { ok: false, error: "Sign in again to delete your account." };
+		if (!(await allow(ctx, `delete:${found.id}`, 3, 10 * MINUTE))) return { ok: false, error: "Too many attempts. Please try again later." };
+		const mail = await getMailer(ctx);
+		if (!mail) return { ok: false, error: "We could not send the email. Please try again later." };
+		const token = randomToken();
+		// Hashed with a prefix, so this link cannot be used to sign in.
+		await ctx.storage.tokens.put(await sha256(`delete:${token}`), { memberId: found.id, expiresAt: later(TOKEN_TTL) });
+		const link = `${siteUrl(ctx)}/account/delete?token=${token}`;
+		try {
+			await mail({ to: found.member.email, ...deleteEmail({ siteName: ctx.site.name || "our site", link }) });
+		} catch (error) {
+			ctx.log.error("Delete account email failed", { error: String(error) });
+			return { ok: false, error: "We could not send the email. Please try again later." };
+		}
+		return { ok: true };
+	}),
+
+	"confirm-delete": post(async (ctx) => {
+		const key = await sha256(`delete:${String(input(ctx).token ?? "")}`);
+		const record = await ctx.storage.tokens.get(key);
+		if (!record || !(await ctx.storage.tokens.delete(key)) || record.expiresAt < now()) return { ok: false };
+		await removeMember(ctx, record.memberId);
+		return { ok: true };
 	}),
 
 	unsubscribe: post(async (ctx) => {

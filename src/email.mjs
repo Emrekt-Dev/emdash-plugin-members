@@ -80,6 +80,19 @@ export function layout(inner, footer = "") {
 <div style="max-width:600px;margin:0 auto">${inner}${footer ? `<hr style="margin:32px 0 16px;border:0;border-top:1px solid #ddd"><p style="font-size:13px;color:#666">${footer}</p>` : ""}</div></body></html>`;
 }
 
+export function deleteEmail({ siteName, link }) {
+	const note = "The link works once and expires in 30 minutes. If you did not ask for this, ignore this email and your account stays.";
+	return {
+		subject: `Delete your account — ${siteName}`,
+		text: `Delete your account on ${siteName}:\n\n${link}\n\n${note}`,
+		html: layout(
+			`<p>Delete your account on ${escapeHtml(siteName)}:</p>
+<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:8px;text-decoration:none">Delete my account</a></p>
+<p style="font-size:13px;color:#666">${note}</p>`,
+		),
+	};
+}
+
 export function signInEmail({ siteName, link, isNew }) {
 	const action = isNew ? "Confirm your subscription" : "Sign in";
 	return {

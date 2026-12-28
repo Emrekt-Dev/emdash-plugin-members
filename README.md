@@ -12,7 +12,7 @@ pnpm add github:Emrekt-Dev/emdash-plugin-members
 
 1. `astro.config.mjs`: add `membersPlugin()` to `emdash({ plugins })`.
 2. `src/middleware.ts`: add `membersOnlySearch()` from `emdash-plugin-members/middleware`, so search does not quote members-only text.
-3. Pages: the site provides `/subscribe`, `/account`, `/account/verify` and `/unsubscribe` with the helpers in `emdash-plugin-members/site`. The sign-in and newsletter emails link to the last two.
+3. Pages: the site provides `/subscribe`, `/account`, `/account/verify`, `/account/delete` and `/unsubscribe` with the helpers in `emdash-plugin-members/site`. The emails link to the last three. `delete-account` only emails a link; the account is removed when `/account/delete` posts its token to `confirm-delete`.
 4. In each content page, call `getGate(Astro, collection, entry)` and render a subscribe prompt instead of the body when `gate.locked`.
 
 ## Use in the admin
