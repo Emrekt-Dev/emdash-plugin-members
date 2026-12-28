@@ -11,18 +11,26 @@ export const HOSTS = ["api.resend.com", "api.cloudflare.com"];
  */
 const KEY_NAME = { resend: "key:resend", cloudflare: "key:cloudflare" };
 
-const KEYS = ["emailService", "emailFrom", "emailFromName", "emailAccountId"];
+const KEYS = ["emailService", "emailFrom", "emailFromName", "emailAccountId", "emailPaid"];
 
 export async function emailSettings(ctx) {
 	const values = await Promise.all(KEYS.map((k) => ctx.kv.get(`settings:${k}`)));
-	const [service, from, fromName, accountId] = values;
+	const [service, from, fromName, accountId, paid] = values;
 	return {
 		service: SERVICES.includes(service) ? service : "site",
 		from: from ?? "",
 		fromName: fromName ?? "",
 		accountId: accountId ?? "",
+		paid: paid === true,
 	};
 }
+
+/**
+ * Without Workers Paid, Cloudflare only delivers to verified addresses, so new
+ * sign-ups would never get their link. The site's own provider may be Cloudflare
+ * too, so only Resend is open without the owner saying so.
+ */
+export const signupsOpen = (settings) => settings.service === "resend" || settings.paid;
 
 const readKey = async (ctx, service) => (KEY_NAME[service] ? await ctx.kv.get(KEY_NAME[service]) : null);
 
@@ -46,7 +54,7 @@ export async function saveEmailSettings(ctx, data) {
 		if (!apiKey && !(await readKey(ctx, service))) return "Enter the API key.";
 		if (apiKey) await ctx.kv.set(KEY_NAME[service], apiKey);
 	}
-	const next = { emailService: service, emailFrom: from, emailFromName: fromName, emailAccountId: accountId };
+	const next = { emailService: service, emailFrom: from, emailFromName: fromName, emailAccountId: accountId, emailPaid: data.paid === true };
 	for (const [key, value] of Object.entries(next)) await ctx.kv.set(`settings:${key}`, value);
 	return null;
 }

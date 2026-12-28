@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Banner, Button, Checkbox, Input, LayerDialog, Loader, Radio, Surface, Table, Tabs, Text } from "@cloudflare/kumo";
+import { Banner, Button, Checkbox, Input, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
 import { apiFetch } from "emdash/plugin-utils";
 import type { PluginAdminExports } from "emdash";
 import { FIELD, NEWSLETTERS } from "./shared.mjs";
@@ -142,9 +142,32 @@ function EmailCard() {
 						type="password"
 						autoComplete="off"
 						description={email.keys[email.service] ? "A token is saved. Leave empty to keep it." : email.service === "cloudflare" ? "A Cloudflare token with the Email Sending permission." : "An API key from your Resend dashboard."}
+						placeholder={email.keys[email.service] ? "••••••••••••••••" : ""}
 						value={apiKey}
 						onChange={(e) => setApiKey(e.target.value)}
 					/>
+				</>
+			)}
+			{email.service !== "resend" && (
+				<>
+					<Switch
+						label={email.service === "site" ? "My email can reach anyone (Workers Paid, or not Cloudflare)" : "My Cloudflare account has Workers Paid"}
+						checked={email.paid}
+						onCheckedChange={(paid: boolean) => set({ paid })}
+					/>
+					{!email.paid && (
+						<Banner
+							variant="alert"
+							description={
+								<>
+									Without Workers Paid, Cloudflare only sends to verified email addresses, so subscriptions are off. Existing members can still sign in.{" "}
+									<Link href="https://dash.cloudflare.com/?to=/:account/workers/plans" target="_blank" rel="noopener noreferrer">
+										Get Workers Paid
+									</Link>
+								</>
+							}
+						/>
+					)}
 				</>
 			)}
 			<div>

@@ -4,7 +4,7 @@
  * every one answers a sign-up the same way whether or not the address exists.
  */
 import { layout, renderBlocks, signInEmail, escapeHtml } from "./email.mjs";
-import { emailStatus, getMailer, saveEmailSettings } from "./mail.mjs";
+import { emailStatus, getMailer, saveEmailSettings, emailSettings, signupsOpen } from "./mail.mjs";
 import { FIELD, NEWSLETTERS, SETTING_KEYS, withDefaults } from "./shared.mjs";
 
 const MINUTE = 60_000;
@@ -111,6 +111,9 @@ const publicRoutes = {
 		const mail = await getMailer(ctx);
 		if (!mail) return { ok: false, error: "Sign-ups are not available right now." };
 		await sweep(ctx);
+		const isNew = !(await ctx.storage.members.exists(await sha256(email)));
+		// Same answer as a send, so it does not reveal who is a member.
+		if (isNew && !signupsOpen(await emailSettings(ctx))) return { ok: true };
 
 		const token = randomToken();
 		await ctx.storage.tokens.put(await sha256(token), {
@@ -119,7 +122,6 @@ const publicRoutes = {
 			next: safeNext(data.next),
 			expiresAt: later(TOKEN_TTL),
 		});
-		const isNew = !(await ctx.storage.members.exists(await sha256(email)));
 		const link = `${siteUrl(ctx)}/account/verify?token=${token}`;
 		try {
 			await mail({ to: email, ...signInEmail({ siteName: ctx.site.name || "our site", link, isNew }) });
@@ -129,6 +131,8 @@ const publicRoutes = {
 		}
 		return { ok: true };
 	}),
+
+	status: post(async (ctx) => ({ open: signupsOpen(await emailSettings(ctx)) })),
 
 	verify: post(async (ctx) => {
 		const key = await sha256(String(input(ctx).token ?? ""));

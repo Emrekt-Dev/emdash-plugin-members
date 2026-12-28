@@ -55,7 +55,7 @@ export interface Gate {
 	locked: boolean;
 	/** The entry is members-only but shown because an admin user is signed in. */
 	staffPreview: boolean;
-	cta: { title: string; text: string; button: string };
+	cta: { title: string; text: string; button: string; signupsOpen: boolean };
 }
 
 /**
@@ -64,7 +64,7 @@ export interface Gate {
  */
 export async function getGate(astro: AstroGlobal, collection: string, entry: { data: unknown }): Promise<Gate> {
 	const flagged = Boolean((entry.data as Record<string, unknown>)?.[FIELD]);
-	const open = { locked: false, staffPreview: false, cta: { title: "", text: "", button: "" } };
+	const open = { locked: false, staffPreview: false, cta: { title: "", text: "", button: "", signupsOpen: false } };
 	if (!flagged) return open;
 
 	let settings;
@@ -78,10 +78,16 @@ export async function getGate(astro: AstroGlobal, collection: string, entry: { d
 
 	// The response depends on who is asking, so no shared cache may keep it.
 	astro.response.headers.set("Cache-Control", "private, no-store");
-	const cta = { title: settings.ctaTitle, text: settings.ctaText, button: settings.ctaButton };
+	const cta = { title: settings.ctaTitle, text: settings.ctaText, button: settings.ctaButton, signupsOpen: await getSignupsOpen(astro) };
 	const user = (astro.locals as any).user;
 	if (user && user.role >= 20) return { locked: false, staffPreview: true, cta };
 	return { locked: !(await getMember(astro)), staffPreview: false, cta };
+}
+
+/** False while the email setup cannot reach new addresses. */
+export async function getSignupsOpen(astro: AstroGlobal): Promise<boolean> {
+	const result: any = await membersApi(astro, "status", {});
+	return result?.open === true;
 }
 
 /**
