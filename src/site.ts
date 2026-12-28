@@ -1,7 +1,7 @@
 /** Server-side helpers for the site's Astro pages. */
 import { getPluginSetting } from "emdash";
 import type { AstroGlobal } from "astro";
-import { COOKIE, ICONS, PLUGIN_ID, loadSettings, publicKey, withDefaults } from "./shared.mjs";
+import { COOKIE, ICONS, PLUGIN_ID, isLocked, loadSettings, lockMode, publicKey, withDefaults } from "./shared.mjs";
 
 export interface Member {
 	email: string;
@@ -118,13 +118,15 @@ export async function getGate(astro: AstroGlobal, collection: string, entry: { d
 		// Unreadable settings must not publish members-only text.
 		settings = { ...withDefaults({}), collections: [collection] };
 	}
-	if (!settings.collections.includes(collection)) return open;
+	const mode = lockMode(settings, collection);
+	if (!mode) return open;
 
 	// Set for open items too, so no shared cache keeps a copy after one is closed again.
 	astro.response.headers.set("Cache-Control", "private, no-store");
 	const { id } = entry.data as { id: string };
-	const isPublic = await getPluginSetting(PLUGIN_ID, publicKey(collection, id)).catch(() => false);
-	if (isPublic === true) return open;
+	// An unreadable item setting counts as members-only.
+	const choice = await getPluginSetting(PLUGIN_ID, publicKey(collection, id)).catch(() => false);
+	if (!isLocked(mode, choice)) return open;
 
 	const cta = {
 		title: settings.ctaTitle,

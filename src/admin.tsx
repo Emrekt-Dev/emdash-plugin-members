@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Banner, Button, Checkbox, Input, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
+import { Banner, Button, Input, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
 import { apiFetch } from "emdash/plugin-utils";
 import type { PluginAdminExports } from "emdash";
 import { ICONS, NEWSLETTERS } from "./shared.mjs";
@@ -196,6 +196,14 @@ function SettingsTab() {
 	if (!settings) return banner || <Loader />;
 
 	const set = (patch: any) => setSettings((s: any) => ({ ...s, ...patch }));
+	// A type has one mode, so turning one switch on turns the other off.
+	const setMode = (slug: string, mode: "collections" | "pickCollections" | null) =>
+		setSettings((s: any) => {
+			const without = (list: string[]) => list.filter((x) => x !== slug);
+			const next = { ...s, collections: without(s.collections), pickCollections: without(s.pickCollections) };
+			if (mode) next[mode] = [...next[mode], slug];
+			return next;
+		});
 	const save = () =>
 		run(async () => {
 			setSettings((await plugin("settings", settings)).settings);
@@ -205,27 +213,35 @@ function SettingsTab() {
 	return (
 		<div style={{ display: "grid", gap: 20 }}>
 			<Text variant="secondary">
-				Everything in a ticked type is members-only. To open one item to everyone, edit it and switch on "Show to everyone" under Visibility.
+				Choose which content is members-only, then save.
 			</Text>
 			<EmailCard />
-			<Surface className="rounded-lg" style={card}>
+			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
 				<Text variant="heading3" as="h2">Content types</Text>
-				{collections.map((c) => (
-					<Checkbox
-						key={c.slug}
-						label={c.label}
-						checked={settings.collections.includes(c.slug)}
-						onCheckedChange={(on: boolean) =>
-							set({
-								collections: on
-									? [...settings.collections, c.slug]
-									: settings.collections.filter((s: string) => s !== c.slug),
-							})
-						}
-					/>
-				))}
+				<Table>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head>Type</Table.Head>
+							<Table.Head>All members only</Table.Head>
+							<Table.Head>Pick items</Table.Head>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{collections.map((c) => (
+							<Table.Row key={c.slug}>
+								<Table.Cell>{c.label}</Table.Cell>
+								<Table.Cell>
+									<Switch aria-label={`All ${c.label} members only`} checked={settings.collections.includes(c.slug)} onCheckedChange={(on: boolean) => setMode(c.slug, on ? "collections" : null)} />
+								</Table.Cell>
+								<Table.Cell>
+									<Switch aria-label={`Pick members-only ${c.label}`} checked={settings.pickCollections.includes(c.slug)} onCheckedChange={(on: boolean) => setMode(c.slug, on ? "pickCollections" : null)} />
+								</Table.Cell>
+							</Table.Row>
+						))}
+					</Table.Body>
+				</Table>
 				<Text variant="secondary">
-					Unticking a type makes all of its items public again. Anyone signed in to the admin as Contributor or above can always read members-only items.
+					Both add a "Members only" switch beside each item's editor. With All members only it starts on; with Pick items it starts off. With neither, the type is public. Anyone signed in to the admin as Contributor or above can always read members-only items.
 				</Text>
 			</Surface>
 			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
@@ -600,27 +616,27 @@ function NewsletterTab() {
 	);
 }
 
-const visibility = (collection: string, id: string, isPublic?: boolean) =>
-	plugin("visibility", { collection, id, isPublic });
+const visibility = (collection: string, id: string, membersOnly?: boolean) =>
+	plugin("visibility", { collection, id, membersOnly });
 
-/** The "Visibility" panel beside the editor, for types ticked as members-only. */
+/** The "Visibility" panel beside the editor, for types with either switch on. */
 function VisibilityPanel({ collection, entry }: { collection: string; entry: { id: string } }) {
-	const [isPublic, setPublic] = React.useState<boolean | null>(null);
+	const [locked, setLocked] = React.useState<boolean | null>(null);
 	const { run, busy, banner } = useAction();
-	React.useEffect(() => { run(async () => setPublic((await visibility(collection, entry.id)).isPublic)); }, [collection, entry.id]);
+	React.useEffect(() => { run(async () => setLocked((await visibility(collection, entry.id)).membersOnly)); }, [collection, entry.id]);
 
-	if (isPublic === null) return banner || <Loader />;
+	if (locked === null) return banner || <Loader />;
 
 	return (
 		<div style={{ display: "grid", gap: 12 }}>
 			<Switch
-				label="Show to everyone"
-				checked={isPublic}
+				label="Members only"
+				checked={locked}
 				disabled={busy}
-				onCheckedChange={(on: boolean) => run(async () => setPublic((await visibility(collection, entry.id, on)).isPublic))}
+				onCheckedChange={(on: boolean) => run(async () => setLocked((await visibility(collection, entry.id, on)).membersOnly))}
 			/>
 			<Text variant="secondary">
-				{isPublic ? "Anyone can read this." : "Only members can read this."} Changes here save at once.
+				{locked ? "Only members can read this." : "Anyone can read this."} Changes here save at once.
 			</Text>
 			{banner}
 		</div>

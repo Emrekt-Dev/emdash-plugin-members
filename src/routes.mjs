@@ -5,7 +5,7 @@
  */
 import { layout, renderBlocks, signInEmail, deleteEmail, escapeHtml } from "./email.mjs";
 import { emailStatus, getMailer, saveEmailSettings, emailSettings, signupsOpen } from "./mail.mjs";
-import { NEWSLETTERS, SETTING_KEYS, publicKey, withDefaults } from "./shared.mjs";
+import { NEWSLETTERS, SETTING_KEYS, isLocked, lockMode, publicKey, withDefaults } from "./shared.mjs";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -302,12 +302,18 @@ const visibility = {
 		const data = input(ctx);
 		const collection = String(data.collection ?? "");
 		const id = String(data.id ?? "");
-		const collections = (await ctx.kv.get("settings:collections")) ?? [];
-		if (!/^[A-Za-z0-9_-]+$/.test(id) || !collections.includes(collection)) return { limited: false, isPublic: true };
+		const mode = lockMode(withDefaults({
+			collections: await ctx.kv.get("settings:collections"),
+			pickCollections: await ctx.kv.get("settings:pickCollections"),
+		}), collection);
+		if (!/^[A-Za-z0-9_-]+$/.test(id) || !mode) return { limited: false, membersOnly: false };
 		const key = `settings:${publicKey(collection, id)}`;
-		if (data.isPublic === true) await ctx.kv.set(key, true);
-		if (data.isPublic === false) await ctx.kv.delete(key);
-		return { limited: true, isPublic: (await ctx.kv.get(key)) === true };
+		if (typeof data.membersOnly === "boolean") {
+			// Only a choice that differs from the type's default is kept.
+			if (data.membersOnly === (mode === "all")) await ctx.kv.delete(key);
+			else await ctx.kv.set(key, !data.membersOnly);
+		}
+		return { limited: true, membersOnly: isLocked(mode, await ctx.kv.get(key)) };
 	},
 };
 
@@ -318,6 +324,7 @@ const adminRoutes = {
 			const data = input(ctx);
 			const next = withDefaults({
 				collections: (Array.isArray(data.collections) ? data.collections : []).filter((c) => /^[a-z][a-z0-9_]*$/.test(c)),
+				pickCollections: (Array.isArray(data.pickCollections) ? data.pickCollections : []).filter((c) => /^[a-z][a-z0-9_]*$/.test(c)),
 				ctaTitle: String(data.ctaTitle ?? "").slice(0, 200),
 				ctaText: String(data.ctaText ?? "").slice(0, 600),
 				ctaButton: String(data.ctaButton ?? "").slice(0, 60),

@@ -1,7 +1,7 @@
 /** Middleware for custom member page addresses and members-only search results. */
 import type { MiddlewareHandler } from "astro";
 import { getPluginSetting } from "emdash";
-import { PLUGIN_ID, loadSettings, publicKey } from "./shared.mjs";
+import { PLUGIN_ID, isLocked, loadSettings, lockMode, publicKey } from "./shared.mjs";
 
 /**
  * Serves the site's /signin and /subscribe pages at the addresses set under
@@ -43,11 +43,12 @@ export function membersOnlySearch(): MiddlewareHandler {
 		const body: any = await response.clone().json().catch(() => null);
 		const items: any[] | undefined = body?.data?.items;
 		if (!items) return response;
-		const { collections } = await loadSettings((key) => getPluginSetting(PLUGIN_ID, key));
+		const settings = await loadSettings((key) => getPluginSetting(PLUGIN_ID, key));
 		await Promise.all(
 			items.map(async (item) => {
-				if (!item.snippet || !collections.includes(item.collection)) return;
-				if ((await getPluginSetting(PLUGIN_ID, publicKey(item.collection, item.id))) !== true) delete item.snippet;
+				const mode = lockMode(settings, item.collection);
+				if (!item.snippet || !mode) return;
+				if (isLocked(mode, await getPluginSetting(PLUGIN_ID, publicKey(item.collection, item.id)))) delete item.snippet;
 			}),
 		);
 		const headers = new Headers(response.headers);
