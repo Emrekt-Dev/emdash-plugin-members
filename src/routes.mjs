@@ -212,8 +212,9 @@ function composeNewsletter(ctx, item) {
 	const body = renderBlocks(item.data.content, base);
 	return {
 		subject,
-		html: `<h1>${escapeHtml(subject)}</h1>${body.html}`,
-		text: `${subject}\n\n${body.text}`,
+		// The title is the subject line only, never part of the body.
+		html: body.html,
+		text: body.text,
 		base,
 		siteName: ctx.site.name || base,
 	};

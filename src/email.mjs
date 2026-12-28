@@ -49,22 +49,33 @@ const link = (url, label) => ({
 const caption = (value) =>
 	value ? `<div style="font-size:13px;color:#666;margin-top:4px">${escapeHtml(value)}</div>` : "";
 
-function imageTag(image, base, maxWidth) {
-	const url = image.asset?.url || (image.asset?._ref ? `/_emdash/api/media/file/${image.asset._ref}` : "");
-	const src = absoluteUrl(url, base);
+const MEDIA = "/_emdash/api/media/file/";
+
+/** `fill` stretches to `maxWidth`, as for a wide or full image. */
+function imageTag(image, base, maxWidth, fill = false) {
+	const url = image.asset?.url || (image.asset?._ref ? MEDIA + image.asset._ref : "");
+	let src = absoluteUrl(url, base);
 	if (!src) return "";
+	const { displayWidth, displayHeight } = image;
+	const width = Math.round(fill ? maxWidth : Math.min(Number(displayWidth || image.width) || 0, maxWidth));
+	let height = 0;
+	// Mail apps cannot crop, so a chosen size is cropped by the site. GIFs are
+	// left alone to keep their animation.
+	if (displayWidth > 0 && displayHeight > 0 && url.startsWith(MEDIA) && !/\.gif$/i.test(url)) {
+		height = Math.round((width * displayHeight) / displayWidth);
+		const format = /\.(png|webp|svg)$/i.test(url) ? "png" : "jpeg";
+		// Twice the size shown, for sharp screens.
+		src = `${base}/_image?href=${encodeURIComponent(url)}&w=${width * 2}&h=${height * 2}&fit=cover&f=${format}`;
+	}
 	// Outlook ignores max-width, so a known size is also set as an attribute.
-	const width = Math.min(Number(image.displayWidth || image.width) || 0, maxWidth);
-	return `<img src="${escapeHtml(src)}" alt="${escapeHtml(image.alt)}"${width ? ` width="${Math.round(width)}"` : ""} style="max-width:100%;height:auto">`;
+	const size = `${width ? ` width="${width}"` : ""}${height ? ` height="${height}"` : ""}`;
+	return `<img src="${escapeHtml(src)}" alt="${escapeHtml(image.alt)}"${size} style="max-width:100%;height:auto">`;
 }
 
 function image(block, base) {
-	let tag = imageTag(block, base, 600);
+	const fill = block.alignment === "wide" || block.alignment === "full";
+	let tag = imageTag(block, base, 600, fill);
 	if (!tag) return null;
-	// A wide or full image fills the column.
-	if (block.alignment === "wide" || block.alignment === "full") {
-		tag = tag.replace(/ width="\d+"/, ' width="600"').replace("max-width:100%", "width:100%");
-	}
 	const href = absoluteUrl(typeof block.link === "string" ? block.link : block.link?.href, base);
 	if (href) tag = `<a href="${escapeHtml(href)}">${tag}</a>`;
 	const side = block.alignment === "center" || block.alignment === "right" ? block.alignment : "";
