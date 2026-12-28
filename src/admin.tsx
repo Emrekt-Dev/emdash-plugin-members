@@ -124,12 +124,12 @@ function EmailCard() {
 				<Text variant="secondary">Add an email service here, or sign-ups and newsletters will not work.</Text>
 			)}
 			<Radio.Group legend="Send with" value={email.service} onValueChange={(service: string) => { set({ service }); setApiKey(""); }}>
-				{email.siteProvider && <Radio.Item value="site" label="This site's email" />}
+				{email.siteProvider && <Radio.Item value="site" label="Cloudflare Email" />}
 				<Radio.Item value="resend" label="Resend" />
 				<Radio.Item value="cloudflare" label="Cloudflare" />
 			</Radio.Group>
 			{email.service === "site" ? (
-				<Text variant="secondary">The sender address is set in that email provider, not here.</Text>
+				<Text variant="secondary">The sender address is set in Cloudflare Email, not here.</Text>
 			) : (
 				<>
 					<Input label="From address" type="email" placeholder="no-reply@yourdomain.com" description="Its domain must be set up with the service." value={email.from} onChange={(e) => set({ from: e.target.value })} />
@@ -151,7 +151,7 @@ function EmailCard() {
 			{email.service !== "resend" && (
 				<>
 					<Switch
-						label={email.service === "site" ? "My email can reach anyone (Workers Paid, or not Cloudflare)" : "My Cloudflare account has Workers Paid"}
+						label="My Cloudflare account has Workers Paid"
 						checked={email.paid}
 						onCheckedChange={(paid: boolean) => set({ paid })}
 					/>

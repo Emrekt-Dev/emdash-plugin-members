@@ -23,9 +23,9 @@ pnpm add github:Emrekt-Dev/emdash-plugin-members
 
 ## Email
 
-Everything is set under **Members → Settings**: the service, From address, From name and token. **This site's email** uses whatever provider EmDash is configured with, and is the default when there is one.
+Everything is set under **Members → Settings**: the service, From address, From name and token. **Cloudflare Email** appears only when email is set up in EmDash, and is then the default. It sends through EmDash's selected email provider.
 
-Sign-ups stay off with Cloudflare, or with the site's provider, until you switch on that your email can reach anyone and save. Existing members can still sign in.
+Sign-ups stay off with Cloudflare or Cloudflare Email until you switch on that your Cloudflare account has Workers Paid and save. Existing members can still sign in.
 
 - **Resend**: an API key and a From address on a domain verified with Resend.
 - **Cloudflare Email Sending**: account ID, an API token with Email Sending Write, and a From address on an onboarded domain. Reaching anyone beyond your verified addresses needs Workers Paid, and Cloudflare describes the service as transactional: check its terms before sending newsletters.
