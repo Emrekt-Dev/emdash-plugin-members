@@ -1,4 +1,7 @@
-/** Email bodies. Newsletter content is Portable Text; only text, lists and images are rendered. */
+/**
+ * Email bodies. Mail apps ignore most stylesheets, so newsletter content is
+ * Portable Text rendered with inline styles, and tables where a layout needs one.
+ */
 export function escapeHtml(s) {
 	return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
@@ -10,18 +13,23 @@ function absoluteUrl(url, base) {
 	return "";
 }
 
-const MARKS = { strong: "strong", em: "em", underline: "u", "strike-through": "s", code: "code" };
+const MARKS = { strong: "strong", em: "em", underline: "u", "strike-through": "s", code: "code", subscript: "sub", superscript: "sup" };
+const ALIGN = new Set(["center", "right", "justify"]);
+const align = (value) => (ALIGN.has(value) ? ` style="text-align:${value}"` : "");
+const CODE = "font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#f4f4f4;border-radius:6px";
+const TABLE = 'role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse"';
 
-function spans(block, base) {
-	const defs = new Map((block.markDefs ?? []).map((d) => [d._key, d]));
+function inline(children, markDefs, base) {
+	const defs = new Map((markDefs ?? []).map((d) => [d._key, d]));
 	let html = "";
 	let text = "";
-	for (const span of block.children ?? []) {
+	for (const span of children ?? []) {
 		let out = escapeHtml(span.text).replace(/\n/g, "<br>");
 		let plain = span.text ?? "";
 		for (const mark of span.marks ?? []) {
 			const href = absoluteUrl(defs.get(mark)?.href, base);
-			if (MARKS[mark]) out = `<${MARKS[mark]}>${out}</${MARKS[mark]}>`;
+			if (mark === "code") out = `<code style="${CODE};padding:1px 4px">${out}</code>`;
+			else if (MARKS[mark]) out = `<${MARKS[mark]}>${out}</${MARKS[mark]}>`;
 			else if (href) {
 				out = `<a href="${escapeHtml(href)}">${out}</a>`;
 				plain = `${plain} (${href})`;
@@ -33,45 +41,181 @@ function spans(block, base) {
 	return { html, text };
 }
 
+const link = (url, label) => ({
+	html: `<p><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></p>`,
+	text: `${label}: ${url}`,
+});
+
+const caption = (value) =>
+	value ? `<div style="font-size:13px;color:#666;margin-top:4px">${escapeHtml(value)}</div>` : "";
+
+function imageTag(image, base, maxWidth) {
+	const url = image.asset?.url || (image.asset?._ref ? `/_emdash/api/media/file/${image.asset._ref}` : "");
+	const src = absoluteUrl(url, base);
+	if (!src) return "";
+	// Outlook ignores max-width, so a known size is also set as an attribute.
+	const width = Math.min(Number(image.displayWidth || image.width) || 0, maxWidth);
+	return `<img src="${escapeHtml(src)}" alt="${escapeHtml(image.alt)}"${width ? ` width="${Math.round(width)}"` : ""} style="max-width:100%;height:auto">`;
+}
+
+function image(block, base) {
+	let tag = imageTag(block, base, 600);
+	if (!tag) return null;
+	// A wide or full image fills the column.
+	if (block.alignment === "wide" || block.alignment === "full") {
+		tag = tag.replace(/ width="\d+"/, ' width="600"').replace("max-width:100%", "width:100%");
+	}
+	const href = absoluteUrl(typeof block.link === "string" ? block.link : block.link?.href, base);
+	if (href) tag = `<a href="${escapeHtml(href)}">${tag}</a>`;
+	const side = block.alignment === "center" || block.alignment === "right" ? block.alignment : "";
+	return {
+		html: `<div style="margin:16px 0${side ? `;text-align:${side}` : ""}">${tag}${caption(block.caption)}</div>`,
+		text: [block.caption || block.alt, href].filter(Boolean).join(": "),
+	};
+}
+
+/** Cells side by side in rows of `columns`. */
+function grid(cells, columns) {
+	const width = Math.floor(100 / columns);
+	const rows = [];
+	for (let i = 0; i < cells.length; i += columns) {
+		const row = Array.from({ length: columns }, (_, j) => `<td width="${width}%" valign="top" style="padding:4px">${cells[i + j] ?? ""}</td>`);
+		rows.push(`<tr>${row.join("")}</tr>`);
+	}
+	return `<table ${TABLE}>${rows.join("")}</table>`;
+}
+
+function table(block, base) {
+	const text = [];
+	const rows = (block.rows ?? []).map((row) => {
+		const plain = [];
+		const cells = (row.cells ?? []).map((cell) => {
+			const s = inline(cell.content, [...(block.markDefs ?? []), ...(cell.markDefs ?? [])], base);
+			plain.push(s.text);
+			const tag = cell.isHeader ? "th" : "td";
+			const span = ["colspan", "rowspan"].map((k) => (cell[k] > 1 ? ` ${k}="${Number(cell[k])}"` : "")).join("");
+			const side = ALIGN.has(cell.textAlign) ? cell.textAlign : "left";
+			return `<${tag}${span} style="border:1px solid #ddd;padding:8px;vertical-align:top;text-align:${side}${cell.isHeader ? ";background:#f4f4f4" : ""}">${s.html}</${tag}>`;
+		});
+		text.push(plain.join(" | "));
+		return `<tr>${cells.join("")}</tr>`;
+	});
+	return { html: `<table width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:16px 0">${rows.join("")}</table>`, text: text.join("\n") };
+}
+
+const button = (block, base) => {
+	const href = absoluteUrl(block.url, base);
+	const label = escapeHtml(block.text);
+	if (!href) return { html: label, text: block.text ?? "" };
+	const look = block.style === "outline" ? "border:1px solid #111;color:#111" : "border:1px solid #111;background:#111;color:#fff";
+	return {
+		html: `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 8px 8px 0;padding:12px 20px;border-radius:8px;text-decoration:none;${look}">${label}</a>`,
+		text: `${block.text}: ${href}`,
+	};
+};
+
+/** One block that is not text: `{ html, text }`, or null to leave it out. */
+function other(block, base) {
+	switch (block._type) {
+		case "image":
+			return image(block, base);
+		case "break":
+			return { html: "<hr>", text: "---" };
+		case "code":
+			return {
+				html: `<pre style="${CODE};padding:12px;white-space:pre-wrap;word-break:break-word">${escapeHtml(block.code)}</pre>`,
+				text: block.code ?? "",
+			};
+		case "table":
+			return table(block, base);
+		case "gallery": {
+			const cells = (block.images ?? []).map((i) => {
+				const columns = Math.min(Math.max(Number(block.columns) || 3, 1), 4);
+				const tag = imageTag(i, base, Math.floor(600 / columns) - 8);
+				return tag && `${tag}${caption(i.caption)}`;
+			}).filter(Boolean);
+			if (!cells.length) return null;
+			return {
+				html: grid(cells, Math.min(Math.max(Number(block.columns) || 3, 1), 4)),
+				text: (block.images ?? []).map((i) => i.caption || i.alt).filter(Boolean).join("\n"),
+			};
+		}
+		case "columns": {
+			const parts = (block.columns ?? []).map((c) => renderBlocks(c.content, base));
+			if (!parts.length) return null;
+			return { html: grid(parts.map((p) => p.html), parts.length), text: parts.map((p) => p.text).join("\n\n") };
+		}
+		case "cover":
+			return renderBlocks(block.content, base);
+		case "pullquote":
+			return {
+				html: `<blockquote style="margin:24px 0;text-align:center;font-size:20px">${escapeHtml(block.text)}${caption(block.citation)}</blockquote>`,
+				text: [block.text, block.citation].filter(Boolean).join(" — "),
+			};
+		case "button":
+			return button(block, base);
+		case "buttons": {
+			const parts = (block.buttons ?? []).map((b) => button(b, base));
+			return { html: `<div style="margin:16px 0">${parts.map((p) => p.html).join("")}</div>`, text: parts.map((p) => p.text).join("\n") };
+		}
+		// As written. Mail apps drop scripts themselves.
+		case "htmlBlock": {
+			const html = String(block.html ?? "");
+			return { html, text: html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() };
+		}
+		default: {
+			// Email cannot play video or show frames and embeds, so link to them.
+			const url = absoluteUrl(block.asset?.url ?? block.src ?? block.url ?? block.id, base);
+			if (!url) return null;
+			const label = block.caption || block.title || block.filename || { video: "Watch the video", file: "Download the file" }[block._type] || "View online";
+			return link(url, label);
+		}
+	}
+}
+
 export function renderBlocks(blocks, base) {
 	const html = [];
 	const text = [];
-	let list = null;
-	const closeList = () => {
-		if (list) html.push(`</${list}>`);
-		list = null;
+	// Open lists, outermost first. Each keeps its last <li> open for a nested list.
+	const lists = [];
+	const closeLists = (depth = 0) => {
+		while (lists.length > depth) html.push(`</li></${lists.pop()}>`);
 	};
 	for (const block of Array.isArray(blocks) ? blocks : []) {
-		if (block._type === "block") {
-			const s = spans(block, base);
-			if (block.listItem) {
-				const tag = block.listItem === "number" ? "ol" : "ul";
-				if (list !== tag) {
-					closeList();
-					list = tag;
-					html.push(`<${tag}>`);
-				}
-				html.push(`<li>${s.html}</li>`);
-				text.push(`- ${s.text}`);
-				continue;
-			}
-			closeList();
-			const tag = /^(h[1-6]|blockquote)$/.test(block.style) ? block.style : "p";
-			html.push(`<${tag}>${s.html || "&nbsp;"}</${tag}>`);
-			text.push(s.text);
+		if (block._type !== "block") {
+			closeLists();
+			const part = other(block, base);
+			if (part?.html) html.push(part.html);
+			if (part?.text) text.push(part.text);
 			continue;
 		}
-		closeList();
-		if (block._type === "image") {
-			const url = block.asset?.url ?? (block.asset?._ref ? `/_emdash/api/media/file/${block.asset._ref}` : "");
-			const src = absoluteUrl(url, base);
-			if (src) html.push(`<p><img src="${escapeHtml(src)}" alt="${escapeHtml(block.alt)}" style="max-width:100%;height:auto"></p>`);
-		} else if (block._type === "break") {
-			html.push("<hr>");
-			text.push("---");
+		const s = inline(block.children, block.markDefs, base);
+		if (block.listItem) {
+			const tag = block.listItem === "number" ? "ol" : "ul";
+			const level = Math.max(Number(block.level) || 1, 1);
+			closeLists(level);
+			if (lists.length === level && lists[level - 1] !== tag) closeLists(level - 1);
+			if (lists.length === level) html.push("</li>");
+			while (lists.length < level) {
+				const start = tag === "ol" && block.listStart > 1 ? ` start="${Number(block.listStart)}"` : "";
+				lists.push(tag);
+				html.push(`<${tag}${start}>`);
+				if (lists.length < level) html.push("<li>");
+			}
+			html.push(`<li${align(block.textAlign)}>${s.html}`);
+			text.push(`${"  ".repeat(level - 1)}- ${s.text}`);
+			continue;
 		}
+		closeLists();
+		if (block.style === "blockquote") {
+			html.push(`<blockquote style="margin:16px 0;padding-left:16px;border-left:3px solid #ddd;color:#555${ALIGN.has(block.textAlign) ? `;text-align:${block.textAlign}` : ""}">${s.html}</blockquote>`);
+		} else {
+			const tag = /^h[1-6]$/.test(block.style) ? block.style : "p";
+			html.push(`<${tag}${align(block.textAlign)}>${s.html || "&nbsp;"}</${tag}>`);
+		}
+		text.push(s.text);
 	}
-	closeList();
+	closeLists();
 	return { html: html.join("\n"), text: text.join("\n\n") };
 }
 

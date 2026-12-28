@@ -48,7 +48,7 @@ Sign-ups stay off with Cloudflare until you switch on that your Cloudflare accou
 
 No environment variables are needed. API keys are stored as plain text in the site's database, so treat database backups and exports as sensitive. A saved key is never shown again.
 
-Newsletters are sent 20 a minute by a scheduled job, so the site needs a cron trigger. If the service refuses the key or hits a limit, sending waits and retries; **Stop sending** cancels it. Text, headings, lists, links and images are included; other editor blocks are left out.
+Newsletters are sent 20 a minute by a scheduled job, so the site needs a cron trigger. If the service refuses the key or hits a limit, sending waits and retries; **Stop sending** cancels it. Emails keep headings, alignment, lists (nested too), quotes, code, tables, galleries, image size and captions, and HTML blocks. Video, iframes and embeds become links, since mail apps cannot show them. Your site's theme is not applied.
 
 Resend and Cloudflare sends carry a one-click `List-Unsubscribe` header.
 
