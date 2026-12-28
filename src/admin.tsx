@@ -239,7 +239,7 @@ function SettingsTab() {
 					</Table.Body>
 				</Table>
 				<Text variant="secondary">
-					Member content adds a "Members only" switch beside each item's editor. It starts off, so nothing is locked until you turn it on. Anyone signed in to the admin as Contributor or above can always read members-only items.
+					Adds a "Members only" switch to the content editor sidebar.
 				</Text>
 			</Surface>
 			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
