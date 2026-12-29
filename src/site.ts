@@ -1,6 +1,7 @@
 /** Server-side helpers for the site's Astro pages. */
-import { getPluginSetting } from "emdash";
+import { getPluginSetting, getSiteSettings } from "emdash";
 import type { AstroGlobal } from "astro";
+import { PAGES, defaultPages, pageParts } from "./pages.mjs";
 import { COOKIE, ICONS, PLUGIN_ID, itemKey, loadSettings, withDefaults } from "./shared.mjs";
 
 export interface Member {
@@ -66,6 +67,9 @@ export interface Links {
 	signInButton: HeaderButton;
 	/** The header Subscribe button. */
 	button: HeaderButton;
+	/** The header link shown to signed-in members, and where it points. */
+	accountUrl: string;
+	accountButton: HeaderButton;
 }
 
 export async function getLinks(): Promise<Links> {
@@ -78,7 +82,40 @@ export async function getLinks(): Promise<Links> {
 		subscribeUrl: s.subscribeUrl,
 		signInButton: button(s.showSignIn, s.signInStyle, s.signInText, s.signInIcon),
 		button: button(s.showSubscribe, s.buttonStyle, s.buttonText, s.buttonIcon),
+		accountUrl: s.accountUrl,
+		accountButton: button(s.showAccount, s.accountStyle, s.accountText, s.accountIcon),
 	};
+}
+
+export interface PagePart {
+	type: "text" | "form" | "button" | "signout" | "delete";
+	/** Portable Text, for a `text` part. */
+	blocks?: any[];
+	/** The button or section label, for the other parts. */
+	label: string;
+}
+
+/**
+ * One screen of a member page, as written under Members → Pages. Draw `text`
+ * parts with `<PortableText>` and the others with your own forms and buttons.
+ */
+export async function getPage(
+	astro: AstroGlobal,
+	page: string,
+	screen: string,
+	options: { email?: string; next?: string; hide?: ("signin" | "subscribe")[] } = {},
+): Promise<PagePart[]> {
+	const settings = await loadSettings((key) => getPluginSetting(PLUGIN_ID, key)).catch(() => withDefaults({}));
+	const saved = await getPluginSetting<Record<string, any[]>>(PLUGIN_ID, "pages").catch(() => undefined);
+	const key = `${page}.${screen}`;
+	const found = PAGES.find((p) => p.id === page)?.screens.find((s) => s.id === screen);
+	if (!found) return [];
+	const next = (url: string) => (options.next ? withNext(url, options.next) : url);
+	return pageParts(saved?.[key] ?? defaultPages(settings)[key], found, {
+		values: { site: (await getSiteSettings()).title || astro.url.hostname, email: options.email ?? "", closed: settings.ctaClosedText },
+		links: { signin: next(settings.signInUrl), subscribe: next(settings.subscribeUrl), account: settings.accountUrl },
+		hide: options.hide,
+	}) as PagePart[];
 }
 
 /** Adds `?next=` to a sign-in or subscribe link. */

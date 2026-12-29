@@ -19,6 +19,23 @@ const link = (value, fallback) => {
 	return /^(\/(?![\/\\])|https:\/\/)[^\s\\]*$/.test(url) ? url : fallback;
 };
 
+const LINK_NOTE = "The link works once and expires in 30 minutes. If you did not ask for this, ignore this email";
+
+/** Wording of the account emails. {site} is the site's name. */
+export const EMAIL_DEFAULTS = {
+	confirmSubject: "Confirm your subscription — {site}",
+	confirmMessage: "Confirm your subscription to {site}:",
+	confirmButton: "Confirm your subscription",
+	signInSubject: "Sign in — {site}",
+	signInMessage: "Sign in to {site}:",
+	signInButton: "Sign in",
+	linkNote: `${LINK_NOTE}.`,
+	deleteSubject: "Delete your account — {site}",
+	deleteMessage: "Delete your account on {site}:",
+	deleteButton: "Delete my account",
+	deleteNote: `${LINK_NOTE} and your account stays.`,
+};
+
 export const DEFAULTS = {
 	collections: [],
 	ctaTitle: "This content is for members",
@@ -39,6 +56,25 @@ export const DEFAULTS = {
 	buttonText: "Subscribe",
 	// Above the unsubscribe link in every newsletter. {site} is the site's name.
 	footerText: "You get this because you subscribed to {site}.",
+	unsubscribeText: "Unsubscribe",
+	accountText: "Account",
+	showAccount: true,
+	accountStyle: "text",
+	accountIcon: "user",
+	accountUrl: "/account",
+	unsubscribeUrl: "/unsubscribe",
+	// One stored value, so pages do not read eleven more settings.
+	emails: EMAIL_DEFAULTS,
+};
+
+/** The site's member pages, whose addresses can be changed. */
+export const PAGE_URLS = { signInUrl: "/signin", subscribeUrl: "/subscribe", accountUrl: "/account", unsubscribeUrl: "/unsubscribe" };
+
+/** No page may point at another's built-in address, which would tangle their links. */
+const address = (values, key, pattern) => {
+	const url = link(values[key], PAGE_URLS[key]).replace(/(.)\/+$/, "$1");
+	const taken = Object.entries(PAGE_URLS).some(([other, path]) => other !== key && url === path);
+	return taken || !pattern.test(url) ? PAGE_URLS[key] : url;
 };
 
 export const SETTING_KEYS = Object.keys(DEFAULTS);
@@ -59,9 +95,12 @@ export const withDefaults = (values) => ({
 	ctaMemberText: values.ctaMemberText || DEFAULTS.ctaMemberText,
 	ctaSignInText: values.ctaSignInText || DEFAULTS.ctaSignInText,
 	ctaClosedText: values.ctaClosedText || DEFAULTS.ctaClosedText,
-	// Neither may point at the other's built-in page, which would redirect in a circle.
-	signInUrl: values.signInUrl === DEFAULTS.subscribeUrl ? DEFAULTS.signInUrl : link(values.signInUrl, DEFAULTS.signInUrl),
-	subscribeUrl: values.subscribeUrl === DEFAULTS.signInUrl ? DEFAULTS.subscribeUrl : link(values.subscribeUrl, DEFAULTS.subscribeUrl),
+	signInUrl: address(values, "signInUrl", /./),
+	subscribeUrl: address(values, "subscribeUrl", /./),
+	// These two need this site's own session and token, so only a path here will do.
+	// The emailed verify and delete pages live under it, so no query or bare "/".
+	accountUrl: address(values, "accountUrl", /^\/[^?#]+$/),
+	unsubscribeUrl: address(values, "unsubscribeUrl", /^\/[^?#]*$/),
 	showSignIn: values.showSignIn !== false,
 	signInStyle: BUTTON_STYLES.includes(values.signInStyle) ? values.signInStyle : DEFAULTS.signInStyle,
 	signInIcon: Object.hasOwn(ICONS, values.signInIcon) ? values.signInIcon : DEFAULTS.signInIcon,
@@ -71,4 +110,12 @@ export const withDefaults = (values) => ({
 	buttonIcon: Object.hasOwn(ICONS, values.buttonIcon) ? values.buttonIcon : DEFAULTS.buttonIcon,
 	buttonText: String(values.buttonText ?? "").trim() || DEFAULTS.buttonText,
 	footerText: String(values.footerText ?? "").trim() || DEFAULTS.footerText,
+	unsubscribeText: String(values.unsubscribeText ?? "").trim() || DEFAULTS.unsubscribeText,
+	accountText: String(values.accountText ?? "").trim().slice(0, 60) || DEFAULTS.accountText,
+	showAccount: values.showAccount !== false,
+	accountStyle: BUTTON_STYLES.includes(values.accountStyle) ? values.accountStyle : DEFAULTS.accountStyle,
+	accountIcon: Object.hasOwn(ICONS, values.accountIcon) ? values.accountIcon : DEFAULTS.accountIcon,
+	emails: Object.fromEntries(
+		Object.entries(EMAIL_DEFAULTS).map(([key, fallback]) => [key, String(values.emails?.[key] ?? "").trim().slice(0, 500) || fallback]),
+	),
 });

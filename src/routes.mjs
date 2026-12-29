@@ -6,6 +6,7 @@
 import { layout, renderBlocks, signInEmail, deleteEmail, escapeHtml } from "./email.mjs";
 import { emailStatus, getMailer, saveEmailSettings, emailSettings, signupsOpen } from "./mail.mjs";
 import { NEWSLETTERS, SETTING_KEYS, itemKey, loadSettings, withDefaults } from "./shared.mjs";
+import { defaultPages } from "./pages.mjs";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -13,6 +14,8 @@ const TOKEN_TTL = 30 * MINUTE;
 export const SESSION_TTL = 90 * DAY;
 const BATCH = 20;
 export const SEND_JOB = "send-newsletters";
+/** One one-off job per scheduled newsletter, named after its content id. */
+export const SCHEDULE_JOB = "newsletter-";
 
 const now = () => new Date().toISOString();
 const later = (ms) => new Date(Date.now() + ms).toISOString();
@@ -36,6 +39,16 @@ const input = (ctx) => (ctx.input && typeof ctx.input === "object" ? ctx.input :
 
 // Links in emails use the configured site address, never one taken from the
 // request, except on a local dev server.
+/** A screen's look, ignoring the keys an editor gives blocks. */
+const shape = (blocks) => JSON.stringify(blocks, (key, value) => (key === "_key" ? undefined : value));
+
+const storedSettings = (ctx) => loadSettings((k) => ctx.kv.get(`settings:${k}`));
+
+const siteOf = (ctx) => {
+	const base = siteUrl(ctx);
+	return { base, siteName: ctx.site.name || base };
+};
+
 function siteUrl(ctx) {
 	const url = new URL(ctx.request.url);
 	if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return url.origin;
@@ -123,9 +136,10 @@ const publicRoutes = {
 			next: safeNext(data.next),
 			expiresAt: later(TOKEN_TTL),
 		});
-		const link = `${siteUrl(ctx)}/account/verify?token=${token}`;
+		const { emails, accountUrl } = await storedSettings(ctx);
+		const link = `${siteUrl(ctx)}${accountUrl}/verify?token=${token}`;
 		try {
-			await mail({ to: email, ...signInEmail({ siteName: ctx.site.name || "our site", link, isNew }) });
+			await mail({ to: email, ...signInEmail({ siteName: ctx.site.name || "our site", link, isNew, words: emails }) });
 		} catch (error) {
 			ctx.log.error("Sign-in email failed", { error: String(error) });
 			return { ok: false, error: "We could not send the email. Please try again later." };
@@ -179,9 +193,10 @@ const publicRoutes = {
 		const token = randomToken();
 		// Hashed with a prefix, so this link cannot be used to sign in.
 		await ctx.storage.tokens.put(await sha256(`delete:${token}`), { memberId: found.id, expiresAt: later(TOKEN_TTL) });
-		const link = `${siteUrl(ctx)}/account/delete?token=${token}`;
+		const { emails, accountUrl } = await storedSettings(ctx);
+		const link = `${siteUrl(ctx)}${accountUrl}/delete?token=${token}`;
 		try {
-			await mail({ to: found.member.email, ...deleteEmail({ siteName: ctx.site.name || "our site", link }) });
+			await mail({ to: found.member.email, ...deleteEmail({ siteName: ctx.site.name || "our site", link, words: emails }) });
 		} catch (error) {
 			ctx.log.error("Delete account email failed", { error: String(error) });
 			return { ok: false, error: "We could not send the email. Please try again later." };
@@ -206,12 +221,10 @@ const publicRoutes = {
 	}),
 };
 
-async function composeNewsletter(ctx, item) {
-	const base = siteUrl(ctx);
+async function composeNewsletter(ctx, item, { base, siteName } = siteOf(ctx)) {
 	const subject = String(item.data.title ?? "").trim();
 	const body = renderBlocks(item.data.content, base);
-	const siteName = ctx.site.name || base;
-	const { footerText } = await loadSettings((k) => ctx.kv.get(`settings:${k}`));
+	const { footerText, unsubscribeText, unsubscribeUrl } = await loadSettings((k) => ctx.kv.get(`settings:${k}`));
 	return {
 		subject,
 		// The title is the subject line only, never part of the body.
@@ -220,18 +233,21 @@ async function composeNewsletter(ctx, item) {
 		base,
 		// Kept with the send, so later batches match the first.
 		footer: footerText.replaceAll("{site}", () => siteName),
+		unsubscribeText,
+		unsubscribeUrl,
 	};
 }
 
 function addressed(send, unsubscribeToken) {
-	const link = `${send.base}/unsubscribe?token=${unsubscribeToken}`;
+	const link = `${send.base}${send.unsubscribeUrl || "/unsubscribe"}?token=${unsubscribeToken}`;
 	// A send started before 0.1.16 has only the site's name.
 	const note = send.footer ?? `You get this because you subscribed to ${send.siteName}.`;
-	const footer = `${escapeHtml(note).replace(/\n/g, "<br>")} <a href="${escapeHtml(link)}">Unsubscribe</a>`;
+	const label = send.unsubscribeText || "Unsubscribe";
+	const footer = `${escapeHtml(note).replace(/\n/g, "<br>")} <a href="${escapeHtml(link)}">${escapeHtml(label)}</a>`;
 	return {
 		subject: send.subject,
 		html: layout(send.html, footer),
-		text: `${send.text}\n\n---\n${note}\nUnsubscribe: ${link}`,
+		text: `${send.text}\n\n---\n${note}\n${label}: ${link}`,
 		// One-click unsubscribe (RFC 8058) needs https. The page accepts that POST.
 		headers: link.startsWith("https:")
 			? { "List-Unsubscribe": `<${link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
@@ -299,6 +315,49 @@ export async function runSends(ctx) {
 	if (!(await ctx.storage.sends.count({ status: "sending" }))) await ctx.cron?.cancel(SEND_JOB);
 }
 
+/** Queue a newsletter for everyone subscribed and send the first batch. */
+async function startSend(ctx, newsletterId, send, extra = {}) {
+	const sendId = randomToken().slice(0, 24);
+	await ctx.storage.sends.put(sendId, {
+		...send,
+		newsletterId,
+		status: "sending",
+		total: await ctx.storage.members.count({ newsletter: true }),
+		sent: 0,
+		failed: 0,
+		lastError: "",
+		cursor: null,
+		lockedUntil: "",
+		createdAt: now(),
+		...extra,
+	});
+	await ctx.cron?.schedule(SEND_JOB, { schedule: "* * * * *" });
+	await processSend(ctx, sendId);
+}
+
+const isSending = async (ctx, newsletterId) => (await ctx.storage.sends.count({ newsletterId, status: "sending" })) > 0;
+
+/** `{ newsletterId: ISO time }` for every newsletter waiting for its time. */
+async function scheduled(ctx) {
+	const tasks = (await ctx.cron?.list()) ?? [];
+	return Object.fromEntries(tasks.filter((t) => t.name.startsWith(SCHEDULE_JOB)).map((t) => [t.name.slice(SCHEDULE_JOB.length), t.nextRunAt]));
+}
+
+/**
+ * A newsletter's time has come. It sends what is saved now. A job has no
+ * request to read the site's address from, so `site` is noted when scheduling.
+ */
+export async function sendScheduled(ctx, newsletterId, site) {
+	const item = await ctx.content.get(NEWSLETTERS, newsletterId);
+	// Deleted since it was scheduled, or already on its way.
+	if (!item || (await isSending(ctx, newsletterId))) return;
+	const send = await composeNewsletter(ctx, item, site);
+	// Recorded, so the admin can see why nothing went out.
+	const blocked = send.subject ? null : { status: "cancelled", total: 0, lastError: "It had no subject, so it was not sent." };
+	if (!blocked) return startSend(ctx, newsletterId, send);
+	await ctx.storage.sends.put(randomToken().slice(0, 24), { ...send, newsletterId, sent: 0, failed: 0, createdAt: now(), ...blocked });
+}
+
 const admin = (handler) => ({ permission: "plugins:manage", handler });
 
 /** State behind the editor's "Visibility" panel. It is saved at once, apart from the entry. */
@@ -319,6 +378,24 @@ const visibility = {
 
 const adminRoutes = {
 	visibility,
+	// Wording of the member pages. Only screens that differ from the standard are
+	// kept, so the rest follow the settings they are built from.
+	pages: admin(async (ctx) => {
+		const defaults = defaultPages(await loadSettings((k) => ctx.kv.get(`settings:${k}`)));
+		if (ctx.request.method === "POST") {
+			const next = input(ctx).saved ?? {};
+			const saved = Object.fromEntries(
+				Object.keys(defaults)
+					.filter((key) => Array.isArray(next[key]) && shape(next[key]) !== shape(defaults[key]))
+					.map((key) => [key, next[key]]),
+			);
+			if (JSON.stringify(saved).length > 100_000) return { ok: false, error: "That is too much content to save." };
+			await ctx.kv.set("settings:pages", saved);
+			return { defaults, saved };
+		}
+		return { defaults, saved: (await ctx.kv.get("settings:pages")) ?? {} };
+	}),
+
 	settings: admin(async (ctx) => {
 		if (ctx.request.method === "POST") {
 			const data = input(ctx);
@@ -341,6 +418,14 @@ const adminRoutes = {
 				buttonIcon: data.buttonIcon,
 				buttonText: String(data.buttonText ?? "").slice(0, 60),
 				footerText: String(data.footerText ?? "").slice(0, 1000),
+				unsubscribeText: String(data.unsubscribeText ?? "").slice(0, 100),
+				accountText: data.accountText,
+				showAccount: data.showAccount,
+				accountStyle: data.accountStyle,
+				accountIcon: data.accountIcon,
+				accountUrl: String(data.accountUrl ?? "").slice(0, 300),
+				unsubscribeUrl: String(data.unsubscribeUrl ?? "").slice(0, 300),
+				emails: data.emails,
 			});
 			for (const key of SETTING_KEYS) await ctx.kv.set(`settings:${key}`, next[key]);
 			// Its types are in `collections` now, so a type switched off stays off.
@@ -403,6 +488,21 @@ const adminRoutes = {
 			if (send?.status === "sending") await ctx.storage.sends.put(String(data.id), { ...send, status: "cancelled" });
 			return { ok: true };
 		}
+		if (data.action === "schedule") {
+			const item = await ctx.content.get(NEWSLETTERS, String(data.id));
+			if (!item) return { ok: false, error: "Newsletter not found. Save it first." };
+			if (!String(item.data.title ?? "").trim()) return { ok: false, error: "Give the newsletter a title; it is the subject line." };
+			const at = new Date(String(data.at));
+			if (!(at.getTime() > Date.now())) return { ok: false, error: "Choose a time in the future." };
+			if (!ctx.cron) return { ok: false, error: "This site cannot run scheduled jobs." };
+			if (!(await getMailer(ctx))) return { ok: false, error: "No email service is set up. Add one under Members → Settings." };
+			await ctx.cron.schedule(SCHEDULE_JOB + item.id, { schedule: at.toISOString(), data: siteOf(ctx) });
+			return { ok: true };
+		}
+		if (data.action === "unschedule") {
+			await ctx.cron?.cancel(SCHEDULE_JOB + String(data.id));
+			return { ok: true };
+		}
 		if (data.action === "preview") {
 			const item = await ctx.content.get(NEWSLETTERS, String(data.id));
 			if (!item) return { ok: false, error: "Newsletter not found. Save it first." };
@@ -428,26 +528,11 @@ const adminRoutes = {
 				return { ok: true };
 			}
 
-			if (await ctx.storage.sends.count({ newsletterId: item.id, status: "sending" })) {
-				return { ok: false, error: "This newsletter is already being sent." };
-			}
-			const total = await ctx.storage.members.count({ newsletter: true });
-			if (!total) return { ok: false, error: "There are no subscribers yet." };
-			const sendId = randomToken().slice(0, 24);
-			await ctx.storage.sends.put(sendId, {
-				...send,
-				newsletterId: item.id,
-				status: "sending",
-				total,
-				sent: 0,
-				failed: 0,
-				lastError: "",
-				cursor: null,
-				lockedUntil: "",
-				createdAt: now(),
-			});
-			await ctx.cron?.schedule(SEND_JOB, { schedule: "* * * * *" });
-			await processSend(ctx, sendId);
+			if (await isSending(ctx, item.id)) return { ok: false, error: "This newsletter is already being sent." };
+			if (!(await ctx.storage.members.count({ newsletter: true }))) return { ok: false, error: "There are no subscribers yet." };
+			// Sending now replaces a waiting time, so it does not go out twice.
+			await ctx.cron?.cancel(SCHEDULE_JOB + item.id);
+			await startSend(ctx, item.id, send);
 			return { ok: true };
 		}
 
@@ -465,6 +550,7 @@ const adminRoutes = {
 				createdAt: s.createdAt,
 			})),
 			subscribed: await ctx.storage.members.count({ newsletter: true }),
+			scheduled: await scheduled(ctx),
 		};
 	}),
 };

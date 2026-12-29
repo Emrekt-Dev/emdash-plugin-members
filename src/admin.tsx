@@ -1,8 +1,10 @@
 import * as React from "react";
-import { Banner, Button, Input, InputArea, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
+import { Banner, Button, DatePicker, Input, InputArea, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
+import { PortableTextEditor } from "@emdash-cms/admin";
 import { apiFetch } from "emdash/plugin-utils";
 import type { PluginAdminExports } from "emdash";
 import { matchEmailLook } from "./email-look.mjs";
+import { PAGES as MEMBER_PAGES, TOKENS } from "./pages.mjs";
 import { ICONS, NEWSLETTERS } from "./shared.mjs";
 
 const PLUGIN_API = "/_emdash/api/plugins/members";
@@ -181,6 +183,13 @@ function EmailCard() {
 	);
 }
 
+const EMAIL_FIELDS: [string, [string, string][]][] = [
+	["New sign-up", [["confirmSubject", "Subject"], ["confirmMessage", "Message"], ["confirmButton", "Button"]]],
+	["Sign in", [["signInSubject", "Subject"], ["signInMessage", "Message"], ["signInButton", "Button"]]],
+	["Note under both links", [["linkNote", "Note"]]],
+	["Delete account", [["deleteSubject", "Subject"], ["deleteMessage", "Message"], ["deleteButton", "Button"], ["deleteNote", "Note"]]],
+];
+
 function SettingsTab() {
 	const [settings, setSettings] = React.useState<any>(null);
 	const [collections, setCollections] = React.useState<Collection[]>([]);
@@ -258,9 +267,29 @@ function SettingsTab() {
 			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
 				<Text variant="heading3" as="h2">Newsletter footer</Text>
 				<InputArea label="Footer text" rows={4} maxLength={1000} value={settings.footerText} onChange={(e) => set({ footerText: e.target.value })} />
+				<Input label="Unsubscribe link text" maxLength={100} value={settings.unsubscribeText} onChange={(e) => set({ unsubscribeText: e.target.value })} />
 				<Text variant="secondary">
-					Shown under every newsletter, followed by the Unsubscribe link, which is always there. {"{site}"} becomes your site's name. Leave it empty to use the standard text.
+					Shown under every newsletter, followed by the unsubscribe link, which is always there. {"{site}"} in the footer text becomes your site's name. Leave either field empty to use the standard text.
 				</Text>
+			</Surface>
+			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
+				<Text variant="heading3" as="h2">Account emails</Text>
+				<Text variant="secondary">{"{site}"} becomes your site's name. Leave a field empty to use the standard text.</Text>
+				{EMAIL_FIELDS.map(([title, fields]) => (
+					<React.Fragment key={title}>
+						<Text bold>{title}</Text>
+						{fields.map(([key, label]) => (
+							<Input
+								key={key}
+								label={label}
+								aria-label={`${title}: ${label}`}
+								maxLength={500}
+								value={settings.emails[key]}
+								onChange={(e) => set({ emails: { ...settings.emails, [key]: e.target.value } })}
+							/>
+						))}
+					</React.Fragment>
+				))}
 			</Surface>
 			{banner}
 			<div>
@@ -335,9 +364,11 @@ function LinksTab() {
 		<div style={{ display: "grid", gap: 20 }}>
 			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
 				<Text variant="heading3" as="h2">Links</Text>
-				<Text variant="secondary">A path on this site, such as /join, or a full https address.</Text>
+				<Text variant="secondary">A path on this site, such as /join. Sign in and Sign up can also be a full https address. Emailed sign-in and delete links open under the Account address.</Text>
 				<Input label="Sign in" description={full(settings.signInUrl)} value={settings.signInUrl} onChange={(e) => set({ signInUrl: e.target.value })} />
 				<Input label="Sign up" description={full(settings.subscribeUrl)} value={settings.subscribeUrl} onChange={(e) => set({ subscribeUrl: e.target.value })} />
+				<Input label="Account" description={full(settings.accountUrl)} value={settings.accountUrl} onChange={(e) => set({ accountUrl: e.target.value })} />
+				<Input label="Unsubscribe" description={full(settings.unsubscribeUrl)} value={settings.unsubscribeUrl} onChange={(e) => set({ unsubscribeUrl: e.target.value })} />
 			</Surface>
 			<ButtonCard
 				title="Sign in button" showLabel="Show the Sign in button" offNote="The sign in page is closed, so members cannot sign back in." textLabel="Sign in button text"
@@ -349,9 +380,97 @@ function LinksTab() {
 				keys={{ show: "showSubscribe", text: "buttonText", style: "buttonStyle", icon: "buttonIcon" }}
 				settings={settings} set={set}
 			/>
+			<ButtonCard
+				title="Account button" showLabel="Show the Account button to signed-in members" offNote="The header link is hidden. The account page stays open." textLabel="Account button text"
+				keys={{ show: "showAccount", text: "accountText", style: "accountStyle", icon: "accountIcon" }}
+				settings={settings} set={set}
+			/>
 			{banner}
 			<div>
 				<Button type="button" variant="primary" loading={busy} disabled={busy} onClick={save}>Save links</Button>
+			</div>
+		</div>
+	);
+}
+
+type Screens = Record<string, any[]>;
+
+function PageCard({ page, content, edited, version, onChange, onReset }: {
+	page: (typeof MEMBER_PAGES)[number];
+	content: Screens;
+	edited: Screens;
+	version: number;
+	onChange: (key: string, blocks: any[]) => void;
+	onReset: (key: string) => void;
+}) {
+	const [screenId, setScreenId] = React.useState(page.screens[0].id);
+	const screen = page.screens.find((s) => s.id === screenId) ?? page.screens[0];
+	const key = `${page.id}.${screen.id}`;
+	return (
+		<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
+			<Text variant="heading3" as="h2">{page.label}</Text>
+			{page.screens.length > 1 && (
+				<div style={row} role="group" aria-label={`${page.label} screens`}>
+					{page.screens.map((s) => (
+						<Button key={s.id} type="button" size="sm" variant={s.id === screen.id ? "primary" : "secondary"} aria-pressed={s.id === screen.id} onClick={() => setScreenId(s.id)}>
+							{s.label}
+						</Button>
+					))}
+				</div>
+			)}
+			{/* The editor reads its content once, so a new screen or a reset needs a new one. */}
+			<PortableTextEditor key={`${key}-${version}`} value={content[key]} onChange={(blocks: any[]) => onChange(key, blocks)} />
+			<div style={{ display: "grid", gap: 4 }}>
+				{screen.tokens.map((name) => (
+					<Text key={name} variant="secondary" size="sm">
+						<code>{`{${name}}`}</code> {TOKENS[name as keyof typeof TOKENS]}
+					</Text>
+				))}
+			</div>
+			{edited[key] && (
+				<div>
+					<Button type="button" size="sm" onClick={() => onReset(key)}>Use the standard text</Button>
+				</div>
+			)}
+		</Surface>
+	);
+}
+
+function PagesTab() {
+	const [state, setState] = React.useState<{ defaults: Screens; saved: Screens } | null>(null);
+	const [version, setVersion] = React.useState(0);
+	const { run, busy, banner } = useAction();
+	React.useEffect(() => { run(async () => setState(await plugin("pages"))); }, []);
+
+	if (!state) return banner || <Loader />;
+
+	const save = () =>
+		run(async () => {
+			setState(await plugin("pages", { saved: state.saved }));
+			return "Saved";
+		});
+	const change = (key: string, blocks: any[]) => setState((s) => s && { ...s, saved: { ...s.saved, [key]: blocks } });
+	const reset = (key: string) => {
+		setState((s) => {
+			if (!s) return s;
+			const { [key]: _gone, ...saved } = s.saved;
+			return { ...s, saved };
+		});
+		setVersion((v) => v + 1);
+	};
+	const content = { ...state.defaults, ...state.saved };
+
+	return (
+		<div style={{ display: "grid", gap: 20 }}>
+			<Text variant="secondary">
+				What members see on each page. Put <code>{"{form}"}</code>, <code>{"{button}"}</code>, <code>{"{signout}"}</code> and <code>{"{delete}"}</code> on a line of their own. Text after a colon is the label, as in <code>{"{form:Join now}"}</code>.
+			</Text>
+			{MEMBER_PAGES.map((p) => (
+				<PageCard key={p.id} page={p} content={content} edited={state.saved} version={version} onChange={change} onReset={reset} />
+			))}
+			{banner}
+			<div>
+				<Button type="button" variant="primary" loading={busy} disabled={busy} onClick={save}>Save pages</Button>
 			</div>
 		</div>
 	);
@@ -483,12 +602,13 @@ function MembersPage() {
 					tabs={[
 						{ value: "members", label: "Members" },
 						{ value: "newsletter", label: "Send newsletter" },
+						{ value: "pages", label: "Pages" },
 						{ value: "links", label: "Links" },
 						{ value: "settings", label: "Settings" },
 					]}
 				/>
 			</div>
-			{tab === "links" ? <LinksTab /> : tab === "settings" ? <SettingsTab /> : tab === "newsletter" ? <NewsletterTab /> : <MembersList />}
+			{tab === "pages" ? <PagesTab /> : tab === "links" ? <LinksTab /> : tab === "settings" ? <SettingsTab /> : tab === "newsletter" ? <NewsletterTab /> : <MembersList />}
 		</div>
 	);
 }
@@ -521,7 +641,7 @@ function NewsletterTab() {
 			api(`/_emdash/api/content/${NEWSLETTERS}?limit=50`),
 			plugin("newsletters", {}),
 		]);
-		setState({ items: content.items, sends: sends.sends, subscribed: sends.subscribed });
+		setState({ items: content.items, sends: sends.sends, subscribed: sends.subscribed, scheduled: sends.scheduled });
 	};
 	React.useEffect(() => { run(load); }, []);
 
@@ -557,7 +677,7 @@ function NewsletterTab() {
 	const send = (item: any, previous: any) =>
 		setAsk({
 			title: previous ? "Send this newsletter again?" : "Send newsletter?",
-			body: `"${item.data.title}" will be emailed to ${state.subscribed} subscribers${previous ? ", including anyone who already received it" : ""}. Save any edits first.`,
+			body: `"${item.data.title}" will be emailed to ${state.subscribed} subscribers${previous ? ", including anyone who already received it" : ""}. Save any edits first.${state.scheduled[item.id] ? " Its scheduled send will be cancelled." : ""}`,
 			action: "Send",
 			run: () => run(async () => { await plugin("newsletters", { action: "send", id: item.id }); await load(); return "Sending started."; }),
 		});
@@ -587,6 +707,9 @@ function NewsletterTab() {
 								{latest.lastError ? ` (${latest.lastError})` : ""}. Started {new Date(latest.createdAt).toLocaleString()}.
 							</Text>
 						)}
+						{state.scheduled[item.id] && (
+							<Text variant="secondary">Scheduled for {when(state.scheduled[item.id])}.</Text>
+						)}
 						<div style={row}>
 							<Button type="button" onClick={() => window.location.assign(`/_emdash/admin/content/${NEWSLETTERS}/${item.id}`)}>Edit</Button>
 							<Button
@@ -604,6 +727,15 @@ function NewsletterTab() {
 							>
 								Send to subscribers
 							</Button>
+							{state.scheduled[item.id] && (
+								<Button
+									type="button"
+									disabled={busy}
+									onClick={() => run(async () => { await plugin("newsletters", { action: "unschedule", id: item.id }); await load(); })}
+								>
+									Cancel schedule
+								</Button>
+							)}
 							{latest?.status === "sending" && (
 								<Button
 									type="button"
@@ -651,6 +783,69 @@ function VisibilityPanel({ collection, entry }: { collection: string; entry: { i
 
 matchEmailLook();
 
+const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+/** The chosen day at the chosen "HH:MM", in the browser's time zone. */
+function atTime(day: Date, time: string) {
+	const [hours, minutes] = time.split(":").map(Number);
+	const at = new Date(day);
+	at.setHours(hours, minutes, 0, 0);
+	return at;
+}
+
+/** The "Send later" panel beside a newsletter. */
+function SchedulePanel({ entry }: { entry: { id: string } }) {
+	const [state, setState] = React.useState<{ at?: string; sentAt?: string; subscribed: number } | null>(null);
+	const [day, setDay] = React.useState<Date | undefined>();
+	const [time, setTime] = React.useState("09:00");
+	const { run, busy, banner } = useAction();
+	const load = async () => {
+		const data = await plugin("newsletters", {});
+		const sent = data.sends.find((s: any) => s.newsletterId === entry.id && s.status !== "cancelled");
+		setState({ at: data.scheduled[entry.id], sentAt: sent?.createdAt, subscribed: data.subscribed });
+	};
+	React.useEffect(() => { run(load); }, [entry.id]);
+
+	if (!state) return banner || <Loader />;
+
+	const change = (body: object) => run(async () => { await plugin("newsletters", { ...body, id: entry.id }); await load(); });
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+
+	return (
+		<div style={{ display: "grid", gap: 12, justifyItems: "start" }}>
+			{state.sentAt && <Text variant="secondary">Already sent {when(state.sentAt)}. Scheduling sends it again.</Text>}
+			{state.at ? (
+				<>
+					<Text>Scheduled for {when(state.at)}.</Text>
+					<Text variant="secondary">The version saved at that time is sent to your subscribers.</Text>
+					<Button type="button" variant="secondary-destructive" loading={busy} onClick={() => change({ action: "unschedule" })}>
+						Cancel schedule
+					</Button>
+				</>
+			) : (
+				<>
+					<DatePicker mode="single" selected={day} onChange={setDay} disabled={{ before: today }} />
+					<Input label="Time" type="time" description="Your local time." value={time} onChange={(e) => setTime(e.target.value)} />
+					<Text variant="secondary">
+						{state.subscribed} subscribers. The version saved at that time is sent.
+					</Text>
+					<Button
+						type="button"
+						variant="primary"
+						loading={busy}
+						disabled={busy || !day || !time}
+						onClick={() => day && change({ action: "schedule", at: atTime(day, time).toISOString() })}
+					>
+						Schedule send
+					</Button>
+				</>
+			)}
+			{banner}
+		</div>
+	);
+}
+
 /** The "Email preview" panel beside a newsletter: the same HTML that gets sent. */
 function PreviewPanel({ entry }: { entry: { id: string } }) {
 	const [email, setEmail] = React.useState<{ subject: string; html: string } | null>(null);
@@ -676,7 +871,16 @@ function PreviewPanel({ entry }: { entry: { id: string } }) {
 
 export const contentEditorPanels: PluginAdminExports["contentEditorPanels"] = [
 	{
+		id: "schedule",
+		title: "Send later",
+		component: SchedulePanel,
+		minRole: 50,
+		order: 1,
+		isVisible: ({ collection }) => collection === NEWSLETTERS,
+	},
+	{
 		id: "preview",
+		order: 2,
 		title: "Email preview",
 		component: PreviewPanel,
 		// The preview route needs the same rights as sending.

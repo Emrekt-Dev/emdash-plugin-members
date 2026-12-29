@@ -7,11 +7,11 @@
  */
 import { definePlugin } from "emdash";
 import { HOSTS } from "./mail.mjs";
-import { routes, runSends, SEND_JOB } from "./routes.mjs";
+import { routes, runSends, SCHEDULE_JOB, SEND_JOB, sendScheduled } from "./routes.mjs";
 import { PLUGIN_ID } from "./shared.mjs";
 
 const DISPLAY_NAME = "Members";
-const VERSION = "0.1.16";
+const VERSION = "0.1.17";
 const ADMIN_ENTRY = "emdash-plugin-members/admin";
 const PAGES = [
 	{ path: "/members", label: "Members", icon: "users" },
@@ -49,6 +49,7 @@ export function createPlugin() {
 		hooks: {
 			cron: async (event, ctx) => {
 				if (event.name === SEND_JOB) await runSends(ctx);
+				else if (event.name.startsWith(SCHEDULE_JOB)) await sendScheduled(ctx, event.name.slice(SCHEDULE_JOB.length), event.data);
 			},
 		},
 		admin: { entry: ADMIN_ENTRY, pages: PAGES },

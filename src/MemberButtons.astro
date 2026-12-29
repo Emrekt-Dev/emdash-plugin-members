@@ -9,19 +9,18 @@ interface Props {
 }
 
 const { class: className = "member-link" } = Astro.props;
-const { signInUrl, subscribeUrl, signInButton, button } = await getLinks();
+const { signInUrl, subscribeUrl, signInButton, button, accountUrl, accountButton } = await getLinks();
 const isMember = Astro.cookies.has(COOKIE);
 // Subscribe also needs email that reaches new addresses.
 const showSubscribe = !isMember && button.show && (await getSignupsOpen(Astro));
 const links = isMember
-	? []
+	? [{ href: accountUrl, ...accountButton }]
 	: [
 			{ href: signInUrl, ...signInButton },
 			{ href: subscribeUrl, ...button, show: showSubscribe },
 		];
 ---
 
-{isMember && <a class={className} href="/account">Account</a>}
 {links.map((link) => link.show && (
 	<a class={className} href={link.href} aria-label={link.style === "icon" ? link.text : undefined}>
 		{link.style !== "text" && (

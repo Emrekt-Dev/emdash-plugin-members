@@ -235,28 +235,28 @@ export function layout(inner, footer = "") {
 <div style="max-width:600px;margin:0 auto">${inner}${footer ? `<hr style="margin:32px 0 16px;border:0;border-top:1px solid #ddd"><p style="font-size:13px;color:#666">${footer}</p>` : ""}</div></body></html>`;
 }
 
-export function deleteEmail({ siteName, link }) {
-	const note = "The link works once and expires in 30 minutes. If you did not ask for this, ignore this email and your account stays.";
+/** An email with one button: a sign-in, confirmation or delete link. */
+function linkEmail({ siteName, link, subject, message, button, note }) {
+	const fill = (text) => text.replaceAll("{site}", () => siteName);
+	const html = (text) => escapeHtml(fill(text)).replace(/\n/g, "<br>");
 	return {
-		subject: `Delete your account — ${siteName}`,
-		text: `Delete your account on ${siteName}:\n\n${link}\n\n${note}`,
+		subject: fill(subject).replace(/\s+/g, " "),
+		text: `${fill(message)}\n\n${link}\n\n${fill(note)}`,
 		html: layout(
-			`<p>Delete your account on ${escapeHtml(siteName)}:</p>
-<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:8px;text-decoration:none">Delete my account</a></p>
-<p style="font-size:13px;color:#666">${note}</p>`,
+			`<p>${html(message)}</p>
+<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:8px;text-decoration:none">${html(button)}</a></p>
+<p style="font-size:13px;color:#666">${html(note)}</p>`,
 		),
 	};
 }
 
-export function signInEmail({ siteName, link, isNew }) {
-	const action = isNew ? "Confirm your subscription" : "Sign in";
-	return {
-		subject: `${action} — ${siteName}`,
-		text: `${action} to ${siteName}:\n\n${link}\n\nThe link works once and expires in 30 minutes. If you did not ask for this, ignore this email.`,
-		html: layout(
-			`<p>${escapeHtml(action)} to ${escapeHtml(siteName)}:</p>
-<p><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:8px;text-decoration:none">${escapeHtml(action)}</a></p>
-<p style="font-size:13px;color:#666">The link works once and expires in 30 minutes. If you did not ask for this, ignore this email.</p>`,
-		),
-	};
+export function deleteEmail({ siteName, link, words }) {
+	return linkEmail({ siteName, link, subject: words.deleteSubject, message: words.deleteMessage, button: words.deleteButton, note: words.deleteNote });
+}
+
+export function signInEmail({ siteName, link, isNew, words }) {
+	const [subject, message, button] = isNew
+		? [words.confirmSubject, words.confirmMessage, words.confirmButton]
+		: [words.signInSubject, words.signInMessage, words.signInButton];
+	return linkEmail({ siteName, link, subject, message, button, note: words.linkNote });
 }
