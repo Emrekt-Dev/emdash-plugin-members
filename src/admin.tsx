@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Banner, Button, Input, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
+import { Banner, Button, Input, InputArea, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
 import { apiFetch } from "emdash/plugin-utils";
 import type { PluginAdminExports } from "emdash";
 import { matchEmailLook } from "./email-look.mjs";
@@ -253,6 +253,13 @@ function SettingsTab() {
 				<Input label="Sign-ups closed message" value={settings.ctaClosedText} onChange={(e) => set({ ctaClosedText: e.target.value })} />
 				<Text variant="secondary">
 					Turning off the Subscribe button under Links also removes the button here. Turning off the Sign in button removes the sign in line.
+				</Text>
+			</Surface>
+			<Surface className="rounded-lg" style={{ ...card, justifyItems: "stretch" }}>
+				<Text variant="heading3" as="h2">Newsletter footer</Text>
+				<InputArea label="Footer text" rows={4} maxLength={1000} value={settings.footerText} onChange={(e) => set({ footerText: e.target.value })} />
+				<Text variant="secondary">
+					Shown under every newsletter, followed by the Unsubscribe link, which is always there. {"{site}"} becomes your site's name. Leave it empty to use the standard text.
 				</Text>
 			</Surface>
 			{banner}

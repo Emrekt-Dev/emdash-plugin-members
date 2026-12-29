@@ -37,6 +37,8 @@ export const DEFAULTS = {
 	buttonStyle: "text",
 	buttonIcon: "user",
 	buttonText: "Subscribe",
+	// Above the unsubscribe link in every newsletter. {site} is the site's name.
+	footerText: "You get this because you subscribed to {site}.",
 };
 
 export const SETTING_KEYS = Object.keys(DEFAULTS);
@@ -68,4 +70,5 @@ export const withDefaults = (values) => ({
 	buttonStyle: BUTTON_STYLES.includes(values.buttonStyle) ? values.buttonStyle : DEFAULTS.buttonStyle,
 	buttonIcon: Object.hasOwn(ICONS, values.buttonIcon) ? values.buttonIcon : DEFAULTS.buttonIcon,
 	buttonText: String(values.buttonText ?? "").trim() || DEFAULTS.buttonText,
+	footerText: String(values.footerText ?? "").trim() || DEFAULTS.footerText,
 });

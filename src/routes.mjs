@@ -206,27 +206,32 @@ const publicRoutes = {
 	}),
 };
 
-function composeNewsletter(ctx, item) {
+async function composeNewsletter(ctx, item) {
 	const base = siteUrl(ctx);
 	const subject = String(item.data.title ?? "").trim();
 	const body = renderBlocks(item.data.content, base);
+	const siteName = ctx.site.name || base;
+	const { footerText } = await loadSettings((k) => ctx.kv.get(`settings:${k}`));
 	return {
 		subject,
 		// The title is the subject line only, never part of the body.
 		html: body.html,
 		text: body.text,
 		base,
-		siteName: ctx.site.name || base,
+		// Kept with the send, so later batches match the first.
+		footer: footerText.replaceAll("{site}", () => siteName),
 	};
 }
 
 function addressed(send, unsubscribeToken) {
 	const link = `${send.base}/unsubscribe?token=${unsubscribeToken}`;
-	const footer = `You get this because you subscribed to ${escapeHtml(send.siteName)}. <a href="${escapeHtml(link)}">Unsubscribe</a>`;
+	// A send started before 0.1.16 has only the site's name.
+	const note = send.footer ?? `You get this because you subscribed to ${send.siteName}.`;
+	const footer = `${escapeHtml(note).replace(/\n/g, "<br>")} <a href="${escapeHtml(link)}">Unsubscribe</a>`;
 	return {
 		subject: send.subject,
 		html: layout(send.html, footer),
-		text: `${send.text}\n\n---\nUnsubscribe: ${link}`,
+		text: `${send.text}\n\n---\n${note}\nUnsubscribe: ${link}`,
 		// One-click unsubscribe (RFC 8058) needs https. The page accepts that POST.
 		headers: link.startsWith("https:")
 			? { "List-Unsubscribe": `<${link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
@@ -335,6 +340,7 @@ const adminRoutes = {
 				buttonStyle: data.buttonStyle,
 				buttonIcon: data.buttonIcon,
 				buttonText: String(data.buttonText ?? "").slice(0, 60),
+				footerText: String(data.footerText ?? "").slice(0, 1000),
 			});
 			for (const key of SETTING_KEYS) await ctx.kv.set(`settings:${key}`, next[key]);
 			// Its types are in `collections` now, so a type switched off stays off.
@@ -400,7 +406,7 @@ const adminRoutes = {
 		if (data.action === "preview") {
 			const item = await ctx.content.get(NEWSLETTERS, String(data.id));
 			if (!item) return { ok: false, error: "Newsletter not found. Save it first." };
-			const { subject, html } = addressed(composeNewsletter(ctx, item), "preview");
+			const { subject, html } = addressed(await composeNewsletter(ctx, item), "preview");
 			return { ok: true, subject, html };
 		}
 		if (data.action === "test" || data.action === "send") {
@@ -408,7 +414,7 @@ const adminRoutes = {
 			if (!mail) return { ok: false, error: "No email service is set up. Add one under Members → Settings." };
 			const item = await ctx.content.get(NEWSLETTERS, String(data.id));
 			if (!item) return { ok: false, error: "Newsletter not found. Save it first." };
-			const send = composeNewsletter(ctx, item);
+			const send = await composeNewsletter(ctx, item);
 			if (!send.subject) return { ok: false, error: "Give the newsletter a title; it is the subject line." };
 
 			if (data.action === "test") {
