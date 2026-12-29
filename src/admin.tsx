@@ -96,6 +96,14 @@ async function loadCollections(): Promise<Collection[]> {
 	return all.filter(Boolean) as Collection[];
 }
 
+// What to say under a token field once one is saved.
+const SAVED_TOKEN: Record<string, string> = {
+	site: "A token is saved and encrypted. Leave empty to keep it.",
+	own: "A token is saved and encrypted. Add EMDASH_ENCRYPTION_KEY to the site to keep the key out of the database. Leave empty to keep it.",
+	plain: "A token is saved but could not be encrypted. Check EMDASH_ENCRYPTION_KEY. Leave empty to keep it.",
+	unreadable: "The saved token cannot be read with this site’s encryption key. Enter it again.",
+};
+
 // Saved apart from the other settings, so a key is only sent when this section is saved.
 function EmailCard() {
 	const [email, setEmail] = React.useState<any>(null);
@@ -137,7 +145,7 @@ function EmailCard() {
 				label="API token"
 				type="password"
 				autoComplete="off"
-				description={email.keys[email.service] ? "A token is saved. Leave empty to keep it." : email.service === "cloudflare" ? "A Cloudflare token with the Email Sending permission." : "An API key from your Resend dashboard."}
+				description={SAVED_TOKEN[email.keyStates[email.service]] ?? (email.service === "cloudflare" ? "A Cloudflare token with the Email Sending permission." : "An API key from your Resend dashboard.") + (!email.siteKey ? " Add EMDASH_ENCRYPTION_KEY to the site to keep the key out of the database." : "")}
 				placeholder={email.keys[email.service] ? "••••••••••••••••" : ""}
 				value={apiKey}
 				onChange={(e) => setApiKey(e.target.value)}

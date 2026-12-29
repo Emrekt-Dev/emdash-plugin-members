@@ -8,6 +8,18 @@ Free email members for an EmDash site: sign-up with an emailed link, members-onl
 pnpm add github:Emrekt-Dev/emdash-plugin-members
 ```
 
+## Encryption key
+
+API keys are encrypted in the database with no setup: the plugin makes its own key. That key is in the same database, so anyone who can read all of it, or a full backup, can decrypt the token. To keep the key outside the database, add `EMDASH_ENCRYPTION_KEY` to your site. Make one with:
+
+```sh
+npx emdash secrets generate
+```
+
+On Cloudflare Workers, upload it with `npx wrangler secret put EMDASH_ENCRYPTION_KEY --name <your-worker>`. On a Node server, set it as an environment variable. For local development, put it in `.env`; a site with a `cloudflare.config.ts` also needs `EMDASH_ENCRYPTION_KEY: bindings.secret()` in its `env`.
+
+Tokens already saved move to your key the next time the plugin reads them. Keep the key: a token encrypted with a lost or replaced key has to be entered again.
+
 ## Set up in a site
 
 1. `astro.config.mjs`: add `membersPlugin()` to `emdash({ plugins })`.
@@ -61,7 +73,7 @@ Sign-ups stay off with Cloudflare until you switch on that your Cloudflare accou
 - **Resend**: an API key and a From address on a domain verified with Resend.
 - **Cloudflare Email Sending**: account ID, an API token with Email Sending Write, and a From address on an onboarded domain. Reaching anyone beyond your verified addresses needs Workers Paid, and Cloudflare describes the service as transactional: check its terms before sending newsletters.
 
-No environment variables are needed. API keys are stored as plain text in the site's database, so treat database backups and exports as sensitive. A saved key is never shown again.
+A saved key is never shown again. API keys are encrypted in the database (see [Encryption key](#encryption-key)); without your own key, treat database backups and exports as sensitive.
 
 Newsletters are sent 20 a minute by a scheduled job, so the site needs a cron trigger. If the service refuses the key or hits a limit, sending waits and retries; **Stop sending** cancels it. Emails keep headings, alignment, lists (nested too), quotes, code, tables, galleries, image size and captions, and HTML blocks. Video, iframes and embeds become links, since mail apps cannot show them. Your site's theme is not applied.
 

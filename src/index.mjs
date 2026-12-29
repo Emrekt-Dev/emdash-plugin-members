@@ -11,7 +11,7 @@ import { routes, runSends, SCHEDULE_JOB, SEND_JOB, sendScheduled } from "./route
 import { PLUGIN_ID } from "./shared.mjs";
 
 const DISPLAY_NAME = "Members";
-const VERSION = "0.1.17";
+const VERSION = "0.1.18";
 const ADMIN_ENTRY = "emdash-plugin-members/admin";
 const PAGES = [
 	{ path: "/members", label: "Members", icon: "users" },

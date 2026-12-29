@@ -2,12 +2,13 @@
  * Where mail goes: a service set up in Members → Settings, so the plugin needs
  * no other plugin and no environment setup.
  */
+import { hasSiteKey, readSecret, secretState, writeSecret } from "./secrets.mjs";
+
 export const SERVICES = ["resend", "cloudflare"];
 export const HOSTS = ["api.resend.com", "api.cloudflare.com"];
 /**
- * Keys are kept in plugin storage as plain text, so that a site needs no
- * environment setup. Anyone who can read the database can read them. They stay
- * outside "settings:", which the site's pages load, and are never sent back.
+ * Keys stay outside "settings:", which the site's pages load, and are never
+ * sent back to the browser. See secrets.mjs for how they are stored.
  */
 const KEY_NAME = { resend: "key:resend", cloudflare: "key:cloudflare" };
 
@@ -32,13 +33,15 @@ export async function emailSettings(ctx) {
  */
 export const signupsOpen = (settings) => settings.service === "resend" || (settings.service === "cloudflare" && settings.paid);
 
-const readKey = async (ctx, service) => (KEY_NAME[service] ? await ctx.kv.get(KEY_NAME[service]) : null);
-
 export async function emailStatus(ctx) {
 	const settings = await emailSettings(ctx);
 	const keys = {};
-	for (const service of Object.keys(KEY_NAME)) keys[service] = Boolean(await readKey(ctx, service));
-	return { ...settings, keys };
+	const keyStates = {};
+	for (const [service, name] of Object.entries(KEY_NAME)) {
+		keyStates[service] = await secretState(ctx.kv, name);
+		keys[service] = keyStates[service] !== "none";
+	}
+	return { ...settings, keys, keyStates, siteKey: await hasSiteKey() };
 }
 
 export async function saveEmailSettings(ctx, data) {
@@ -51,8 +54,8 @@ export async function saveEmailSettings(ctx, data) {
 
 	if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(from)) return "Enter the address the email comes from.";
 	if (service === "cloudflare" && !/^[a-f0-9]{32}$/i.test(accountId)) return "Enter your 32-character Cloudflare account ID.";
-	if (!apiKey && !(await readKey(ctx, service))) return "Enter the API key.";
-	if (apiKey) await ctx.kv.set(KEY_NAME[service], apiKey);
+	if (!apiKey && !(await ctx.kv.get(KEY_NAME[service]))) return "Enter the API key.";
+	if (apiKey) await writeSecret(ctx.kv, KEY_NAME[service], apiKey);
 	const next = { emailService: service, emailFrom: from, emailFromName: fromName, emailAccountId: accountId, emailPaid: data.paid === true };
 	for (const [key, value] of Object.entries(next)) await ctx.kv.set(`settings:${key}`, value);
 	return null;
@@ -92,7 +95,13 @@ function request(settings, apiKey, message) {
 /** The current way to send, or null when none is set up. */
 export async function getMailer(ctx) {
 	const settings = await emailSettings(ctx);
-	const apiKey = await readKey(ctx, settings.service);
+	if (!settings.service) return null;
+	let apiKey;
+	try {
+		apiKey = await readSecret(ctx.kv, KEY_NAME[settings.service]);
+	} catch (error) {
+		ctx.log.error("The saved email API key cannot be read. Enter it again.", { error: String(error) });
+	}
 	if (!apiKey) return null;
 
 	return async (message) => {
