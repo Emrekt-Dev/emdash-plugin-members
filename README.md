@@ -2,6 +2,8 @@
 
 Free email members for an EmDash site: sign-up with an emailed link, members-only content and newsletters.
 
+Using a coding agent to build your site? Point it at [AGENTS.md](AGENTS.md) (in your project: `node_modules/emdash-plugin-members/AGENTS.md`) for setup instructions.
+
 ## Install
 
 ```bash
@@ -39,7 +41,7 @@ Tokens already saved move to your key the next time the plugin reads them. Keep 
    )}
    ```
 
-   The screens are listed in `src/pages.mjs`.
+   The screens are listed in `src/pages.mjs`. `verify` answers `created: true` for a new member; redirect those to a page that shows `subscribe.confirmed`, whose `button` part links to the account page.
 5. In each content page, call `getGate(Astro, collection, entry)` and render a subscribe prompt instead of the body when `gate.locked`. `gate.cta` carries its wording from **Members → Settings**. Always show `text`; show `button` only when `showSubscribe` is true, and the sign in line only when `showSignIn` is true.
 
 ## Use in the admin

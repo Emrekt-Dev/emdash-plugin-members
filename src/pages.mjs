@@ -32,6 +32,7 @@ export const PAGES = [
 		screens: [
 			{ id: "form", label: "Sign-up form", tokens: ["form", "signin", "site"], required: ["form"] },
 			{ id: "sent", label: "Check your email", tokens: ["site"] },
+			{ id: "confirmed", label: "Subscription confirmed", tokens: ["button", "email", "site"], required: ["button"] },
 		],
 	},
 	{
@@ -81,6 +82,7 @@ export function defaultPages(settings) {
 	const screens = {
 		"subscribe.form": ["# Subscribe", "Get the newsletter and read members-only posts.", `{form:${settings.buttonText}}`, `${settings.ctaMemberText} {signin:${settings.ctaSignInText}}`],
 		"subscribe.sent": ["# Check your email", "We sent you a link to finish signing up. It expires in 30 minutes."],
+		"subscribe.confirmed": ["# Subscription confirmed", "{email} is now subscribed to {site}.", "{button:View Account}"],
 		"signin.form": ["# Sign in", "Enter your email and we'll send you a link. No password needed.", "{form:Email me a link}", "Not a member? {subscribe:Subscribe}"],
 		"signin.formClosed": ["# Sign in", "Enter your email and we'll send you a link. No password needed.", "{form:Email me a link}", "{closed}"],
 		"signin.sent": ["# Check your email", "We sent you a link. It expires in 30 minutes."],

@@ -154,10 +154,10 @@ const publicRoutes = {
 		const record = await ctx.storage.tokens.get(key);
 		// delete() reports whether this request removed it, so a link works once.
 		if (!record || !(await ctx.storage.tokens.delete(key)) || record.expiresAt < now()) return { ok: false };
-		const { id } = await createMember(ctx, record.email, record.name, "signup");
+		const { id, created } = await createMember(ctx, record.email, record.name, "signup");
 		const session = randomToken();
 		await ctx.storage.sessions.put(await sha256(session), { memberId: id, expiresAt: later(SESSION_TTL) });
-		return { ok: true, session, next: record.next };
+		return { ok: true, session, next: record.next, created };
 	}),
 
 	me: post(async (ctx) => {
