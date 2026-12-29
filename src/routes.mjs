@@ -397,6 +397,12 @@ const adminRoutes = {
 			if (send?.status === "sending") await ctx.storage.sends.put(String(data.id), { ...send, status: "cancelled" });
 			return { ok: true };
 		}
+		if (data.action === "preview") {
+			const item = await ctx.content.get(NEWSLETTERS, String(data.id));
+			if (!item) return { ok: false, error: "Newsletter not found. Save it first." };
+			const { subject, html } = addressed(composeNewsletter(ctx, item), "preview");
+			return { ok: true, subject, html };
+		}
 		if (data.action === "test" || data.action === "send") {
 			const mail = await getMailer(ctx);
 			if (!mail) return { ok: false, error: "No email service is set up. Add one under Members → Settings." };

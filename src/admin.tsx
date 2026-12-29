@@ -2,6 +2,7 @@ import * as React from "react";
 import { Banner, Button, Input, LayerDialog, Link, Loader, Radio, Surface, Switch, Table, Tabs, Text } from "@cloudflare/kumo";
 import { apiFetch } from "emdash/plugin-utils";
 import type { PluginAdminExports } from "emdash";
+import { matchEmailLook } from "./email-look.mjs";
 import { ICONS, NEWSLETTERS } from "./shared.mjs";
 
 const PLUGIN_API = "/_emdash/api/plugins/members";
@@ -641,7 +642,40 @@ function VisibilityPanel({ collection, entry }: { collection: string; entry: { i
 	);
 }
 
+matchEmailLook();
+
+/** The "Email preview" panel beside a newsletter: the same HTML that gets sent. */
+function PreviewPanel({ entry }: { entry: { id: string } }) {
+	const [email, setEmail] = React.useState<{ subject: string; html: string } | null>(null);
+	const { run, busy, banner } = useAction();
+	return (
+		<div style={{ display: "grid", gap: 12, justifyItems: "start" }}>
+			<Text variant="secondary">Shows the last saved version, so save first.</Text>
+			<Button type="button" loading={busy} onClick={() => run(async () => setEmail(await plugin("newsletters", { action: "preview", id: entry.id })))}>
+				Preview email
+			</Button>
+			{banner}
+			<LayerDialog.Root open={Boolean(email)} onOpenChange={(open: boolean) => !open && setEmail(null)}>
+				<LayerDialog.Content size="xl">
+					<LayerDialog.Title>{email?.subject || "No subject yet"}</LayerDialog.Title>
+					<LayerDialog.Body>
+						<iframe title="Email preview" sandbox="" srcDoc={email?.html ?? ""} style={{ width: "100%", height: "65vh", border: 0, background: "#fff" }} />
+					</LayerDialog.Body>
+				</LayerDialog.Content>
+			</LayerDialog.Root>
+		</div>
+	);
+}
+
 export const contentEditorPanels: PluginAdminExports["contentEditorPanels"] = [
+	{
+		id: "preview",
+		title: "Email preview",
+		component: PreviewPanel,
+		// The preview route needs the same rights as sending.
+		minRole: 50,
+		isVisible: ({ collection }) => collection === NEWSLETTERS,
+	},
 	{
 		id: "visibility",
 		title: "Visibility",

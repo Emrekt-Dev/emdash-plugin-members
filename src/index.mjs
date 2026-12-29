@@ -11,7 +11,7 @@ import { routes, runSends, SEND_JOB } from "./routes.mjs";
 import { PLUGIN_ID } from "./shared.mjs";
 
 const DISPLAY_NAME = "Members";
-const VERSION = "0.1.14";
+const VERSION = "0.1.15";
 const ADMIN_ENTRY = "emdash-plugin-members/admin";
 const PAGES = [
 	{ path: "/members", label: "Members", icon: "users" },
